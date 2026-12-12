@@ -1,0 +1,111 @@
+name: Compilar y Publicar Releases Multiplataforma
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar dependencias y PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+          python -c "from PIL import Image; Image.open('assets/zampotab_icon.png').save('assets/zampotab_icon.ico')"
+      - name: Empaquetar ZampoTAB.exe
+        run: |
+          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.ico --add-data "assets;assets" --add-data "LICENSE;." main.py
+          Compress-Archive -Path dist/ZampoTAB/* -DestinationPath ZampoTAB-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZampoTAB-Windows-x64
+          path: ZampoTAB-Windows-x64.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar FluidSynth y PyInstaller
+        run: |
+          brew install fluid-synth
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Empaquetar ZampoTAB.app (Universal Intel + Apple Silicon)
+        run: |
+          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.png --add-data "assets:assets" --add-data "LICENSE:." main.py
+          cd dist && zip -r ../ZampoTAB-macOS-Universal.zip ZampoTAB.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZampoTAB-macOS-Universal
+          path: ZampoTAB-macOS-Universal.zip
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar librerías del sistema y PyInstaller
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfluidsynth3 fluid-soundfont-gm dpkg-dev wget fuse
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Compilar binario base
+        run: |
+          pyinstaller --noconfirm --windowed --name zampotab --add-data "assets:assets" --add-data "LICENSE:." main.py
+      - name: Construir paquete .DEB (Ubuntu / Debian)
+        run: |
+          mkdir -p pkg_deb/DEBIAN pkg_deb/opt/zampotab pkg_deb/usr/bin pkg_deb/usr/share/applications pkg_deb/usr/share/icons/hicolor/scalable/apps
+          cp -r dist/zampotab/* pkg_deb/opt/zampotab/
+          cp assets/zampotab_icon.svg pkg_deb/usr/share/icons/hicolor/scalable/apps/zampotab.svg
+          printf '#!/bin/sh\nexec /opt/zampotab/zampotab "$@"\n' > pkg_deb/usr/bin/zampotab
+          chmod +x pkg_deb/usr/bin/zampotab
+          printf '[Desktop Entry]\nName=ZampoTAB\nComment=Editor de Tablaturas y Partituras para Siku\nExec=zampotab %%f\nIcon=zampotab\nTerminal=false\nType=Application\nCategories=AudioVideo;Music;\n' > pkg_deb/usr/share/applications/zampotab.desktop
+          printf 'Package: zampotab\nVersion: 1.0.0\nSection: sound\nPriority: optional\nArchitecture: amd64\nDepends: libfluidsynth3\nMaintainer: Josue Morales <joshuamalmsteen@users.noreply.github.com>\nDescription: Editor libre de tablaturas (Arka/Ira) y partituras multipista para Siku.\n' > pkg_deb/DEBIAN/control
+          dpkg-deb --build pkg_deb ZampoTAB-1.0.0-amd64.deb
+      - name: Construir AppImage universal
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -r dist/zampotab/* AppDir/usr/bin/
+          cp assets/zampotab_icon.png AppDir/zampotab.png
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "${0}")")"\nexec "${HERE}/usr/bin/zampotab" "$@"\n' > AppDir/AppRun
+          chmod +x AppDir/AppRun
+          printf '[Desktop Entry]\nName=ZampoTAB\nExec=zampotab\nIcon=zampotab\nType=Application\nCategories=AudioVideo;Music;\n' > AppDir/zampotab.desktop
+          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir ZampoTAB-1.0.0-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZampoTAB-Linux
+          path: |
+            ZampoTAB-1.0.0-amd64.deb
+            ZampoTAB-1.0.0-x86_64.AppImage
+
+  publish-release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publicar Release oficial con todos los instaladores
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*
+          body: "Lanzamiento oficial de ZampoTAB v1.0.0 — Editor libre de tablaturas (Arka/Ira) y partituras multipista para Siku."
