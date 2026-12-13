@@ -1,5 +1,5 @@
 # ZampoTAB v1.00 🎶
-**Editor libre de tablaturas (Arka / Ira) y partituras multipista para Siku y tropas andinas.**
+**Editor libre de tablaturas y partituras multipista para Siku y tropas andinas.**
 
 *«Aprende, crea y comparte»*  
 Diseñado por **Josué Morales (Joshuamalmsteen)** — Cajamarca, Perú.  
