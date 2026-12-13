@@ -271,7 +271,7 @@ class MainWindow(QMainWindow):
             b_note = QPushButton(note_sym)
             b_note.setToolTip(f"Nota {name}")
             b_note.setFixedSize(34, 34)
-            b_note.setFont(QFont("DejaVu Sans", 14))
+            b_note.setFont(QFont("Noto Music", 14))
             b_note.clicked.connect(lambda checked, i=idx: self.select_tool(i, False))
             grid_pal.addWidget(b_note, idx, 0)
             self.note_buttons.append(b_note)
@@ -279,7 +279,7 @@ class MainWindow(QMainWindow):
             b_rest = QPushButton(rest_sym)
             b_rest.setToolTip(f"Silencio de {name}")
             b_rest.setFixedSize(34, 34)
-            b_rest.setFont(QFont("DejaVu Sans", 14))
+            b_rest.setFont(QFont("Noto Music", 14))
             b_rest.clicked.connect(lambda checked, i=idx: self.select_tool(i, True))
             grid_pal.addWidget(b_rest, idx, 1)
             self.rest_buttons.append(b_rest)
@@ -1140,9 +1140,9 @@ if __name__ == "__main__":
         app.setStyle("Fusion")
     base_d = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     from PySide6.QtGui import QFontDatabase
-    djv_font = os.path.join(base_d, "assets", "DejaVuSans.ttf")
-    if os.path.exists(djv_font):
-        QFontDatabase.addApplicationFont(djv_font)
+    import glob
+    for ttf_path in glob.glob(os.path.join(base_d, "assets", "*.ttf")):
+        QFontDatabase.addApplicationFont(ttf_path)
     app.setWindowIcon(QIcon(os.path.join(base_d, "assets", "zampotab_icon.svg")))
 
     splash = ZampoSplashScreen()

@@ -376,10 +376,10 @@ class ScoreCanvas(QWidget):
                     last_ev_idx = m_events[-1][0] if m_events else 0
                     self.ghost_rects.append((gx_left, gx_left + slot_w, y_off, last_ev_idx + 1))
                     painter.setPen(QColor(115, 115, 115, 125))
-                    painter.setFont(QFont("DejaVu Sans", 15))
+                    painter.setFont(QFont("Noto Music", 15))
                     painter.drawText(QRectF(gx_left, y_off + self.tab_top, slot_w, self.row_height * 2), Qt.AlignCenter, ghost_sym)
                     if include_staff:
-                        painter.setFont(QFont("DejaVu Sans", 22))
+                        painter.setFont(QFont("Noto Music", 22))
                         painter.drawText(QRectF(gx_left, y_off + self.staff_top, slot_w, 4 * self.line_spacing), Qt.AlignCenter, ghost_sym)
 
                 painter.setPen(QPen(QColor("#111111"), 1.6))
@@ -431,10 +431,10 @@ class ScoreCanvas(QWidget):
                                 break
                         dot_str = "." if ev.dotted else ""
                         painter.setPen(QColor("#444444"))
-                        painter.setFont(QFont("DejaVu Sans", 16))
+                        painter.setFont(QFont("Noto Music", 16))
                         painter.drawText(QRectF(ex_left, y_off + self.tab_top, sw, self.row_height * 2), Qt.AlignCenter, f"{rest_sym}{dot_str}")
                         if include_staff:
-                            painter.setFont(QFont("DejaVu Sans", 24))
+                            painter.setFont(QFont("Noto Music", 24))
                             painter.drawText(QRectF(ex_left, y_off + self.staff_top, sw, 4 * self.line_spacing), Qt.AlignCenter, f"{rest_sym}{dot_str}")
                     elif ev.row and ev.tube in row_map:
                         _, _, raw_step = row_map.get(ev.tube)

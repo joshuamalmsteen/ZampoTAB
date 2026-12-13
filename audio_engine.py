@@ -19,7 +19,6 @@ class SoundEngine:
             exe_dir = os.path.dirname(os.path.abspath(sys.executable))
             dirs.append(exe_dir)
             if sys.platform == "darwin":
-                # Dentro de ZampoTAB.app/Contents/MacOS -> Frameworks y Resources
                 contents_dir = os.path.dirname(exe_dir)
                 dirs.append(os.path.join(contents_dir, "Frameworks"))
                 dirs.append(os.path.join(contents_dir, "Resources"))
@@ -28,14 +27,12 @@ class SoundEngine:
         return list(dict.fromkeys(dirs))
 
     def _find_soundfont(self):
-        # 1. Priorizar SoundFont embebido en assets/ o raiz (Windows, macOS, AppImage, .deb)
         for base in self._candidate_dirs():
             for d in [os.path.join(base, "assets"), base]:
                 sf2_files = glob.glob(os.path.join(d, "*.sf2"))
                 if sf2_files:
                     return sorted(sf2_files)[0]
 
-        # 2. Buscar bancos instalados en el sistema (Linux / macOS Homebrew)
         candidates = [
             "/usr/share/sounds/sf2/FluidR3_GM.sf2",
             "/usr/share/sounds/sf2/Roland SC-55 v3.7.sf2",
@@ -51,7 +48,6 @@ class SoundEngine:
         return None
 
     def _patch_find_library(self):
-        patterns = []
         if sys.platform == "win32":
             patterns = ["libfluidsynth*.dll", "fluidsynth*.dll"]
         elif sys.platform == "darwin":
@@ -83,43 +79,49 @@ class SoundEngine:
                     return found_lib
                 return orig_find(name)
             ctypes.util.find_library = _custom_find
-            try:
-                ctypes.CDLL(found_lib)
-            except Exception as e:
-                print("Aviso precargando libfluidsynth:", e)
+            ctypes.CDLL(found_lib)
+        return found_lib
 
     def _init_fluidsynth(self):
         sf_path = self._find_soundfont()
         if not sf_path:
+            self.backend_name = "Sin audio (falta .sf2)"
             return
         try:
             self._patch_find_library()
             import fluidsynth
-            self.fs = fluidsynth.Synth()
 
             if sys.platform == "win32":
-                drivers = ["dsound", "wasapi", "winmm", None]
+                drivers = ["wasapi", "dsound", "sdl3", "winmm", None]
             elif sys.platform == "darwin":
-                drivers = ["coreaudio", None]
+                drivers = ["coreaudio", "sdl3", "portaudio", None]
             else:
                 drivers = ["pulseaudio", "pipewire", "alsa", None]
 
-            started = False
+            started_fs = None
+            last_err = ""
             for driver in drivers:
                 try:
+                    fs_try = fluidsynth.Synth()
                     if driver:
-                        self.fs.start(driver=driver)
+                        fs_try.start(driver=driver)
                     else:
-                        self.fs.start()
-                    started = True
+                        fs_try.start()
+                    started_fs = fs_try
                     break
-                except Exception:
-                    continue
+                except Exception as drv_e:
+                    last_err = str(drv_e)
+                    try:
+                        fs_try.delete()
+                    except Exception:
+                        pass
 
-            if not started:
+            if not started_fs:
                 self.fs = None
+                self.backend_name = f"Sin audio (driver: {last_err[:35]})"
                 return
 
+            self.fs = started_fs
             self.sfid = self.fs.sfload(sf_path)
             for ch in [c for c in range(16) if c != 9]:
                 self.fs.program_select(ch, self.sfid, 0, 75)
@@ -127,8 +129,8 @@ class SoundEngine:
             self.fs.program_select(9, self.sfid, 128, 0)
             self.backend_name = f"FluidSynth ({os.path.basename(sf_path)})"
         except Exception as e:
-            print("Aviso de audio:", e)
             self.fs = None
+            self.backend_name = f"Sin audio ({str(e)[:40]})"
 
     def play_metronome_click(self, is_downbeat=False):
         if self.fs:
