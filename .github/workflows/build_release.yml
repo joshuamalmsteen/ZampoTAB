@@ -32,7 +32,14 @@ jobs:
           path: ZampoTAB-Windows-x64.zip
 
   build-macos:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            arch_name: AppleSilicon
+          - os: macos-15-intel
+            arch_name: Intel
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,14 +50,16 @@ jobs:
           brew install fluid-synth
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pillow
-      - name: Empaquetar ZampoTAB.app (Universal Intel + Apple Silicon)
+      - name: Empaquetar ZampoTAB.app (${{ matrix.arch_name }})
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.png --add-data "assets:assets" --add-data "LICENSE:." main.py
-          cd dist && zip -r ../ZampoTAB-macOS-Universal.zip ZampoTAB.app
+          cd dist && zip -r ../ZampoTAB-macOS-${{ matrix.arch_name }}.zip ZampoTAB.app
       - uses: actions/upload-artifact@v4
         with:
-          name: ZampoTAB-macOS-Universal
-          path: ZampoTAB-macOS-Universal.zip
+          name: ZampoTAB-macOS-${{ matrix.arch_name }}
+          path: ZampoTAB-macOS-${{ matrix.arch_name }}.zip
 
   build-linux:
     runs-on: ubuntu-latest
