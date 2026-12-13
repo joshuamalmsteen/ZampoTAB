@@ -239,8 +239,13 @@ class MainWindow(QMainWindow):
         self.tb_music.addSeparator()
         self.btn_tropa_view = QPushButton("🎼 Modo Tropa")
         self.btn_tropa_view.setCheckable(True)
+        self.btn_tropa_view.setChecked(False)
         self.btn_tropa_view.setToolTip("Alternar entre Vista de Edición y Vista de Tropa apilada")
-        self.btn_tropa_view.setStyleSheet("QPushButton:checked { background-color: #1565C0; color: white; font-weight: bold; padding: 3px 8px; border-radius: 4px; }")
+        self.btn_tropa_view.setStyleSheet("""
+            QPushButton { background-color: transparent; border: 1px solid transparent; padding: 3px 8px; border-radius: 4px; }
+            QPushButton:hover { background-color: rgba(255, 255, 255, 28); border: 1px solid rgba(255, 255, 255, 50); }
+            QPushButton:checked { background-color: #1565C0; color: white; font-weight: bold; border: 1px solid #0D47A1; }
+        """)
         self.btn_tropa_view.clicked.connect(self.toggle_tropa_view)
         self.tb_music.addWidget(self.btn_tropa_view)
         self.tb_music.addSeparator()
@@ -746,6 +751,7 @@ class MainWindow(QMainWindow):
             row_w.selected.connect(self.switch_track)
             row_w.state_changed.connect(self.on_track_mute_solo_changed)
             row_w.delete_requested.connect(self.delete_track)
+            row_w.rename_requested.connect(self.rename_track)
             self.tracks_container.addWidget(row_w)
 
     def on_tropa_seek(self, tick):
@@ -1135,6 +1141,19 @@ def _apply_dark_fusion_palette(app):
             QMenu::item:selected { background-color: #2A82DA; }
         """)
 
+def _rename_track_fn(self, idx):
+    if 0 <= idx < len(self.tracks):
+        curr_name = self.tracks[idx].name
+        new_name, ok = QInputDialog.getText(self, "Renombrar pista", "Nuevo nombre para la pista:", text=curr_name)
+        if ok and new_name.strip() and new_name.strip() != curr_name:
+            self.tracks[idx].name = new_name.strip()
+            self.mark_dirty()
+            self.refresh_tracks_ui()
+            if self.view_stack.currentIndex() == 1:
+                self.tropa_view.rebuild(self.tracks)
+
+MainWindow.rename_track = _rename_track_fn
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeMenuBar, True)
@@ -1163,3 +1182,4 @@ if __name__ == "__main__":
 
     QTimer.singleShot(3000, _finish_splash)
     sys.exit(app.exec())
+

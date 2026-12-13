@@ -107,12 +107,12 @@ class TropaLaneCanvas(QWidget):
         # Clave y armadura al inicio de la pista
         p.setPen(QColor("#111111"))
         if clef == "F8vb":
-            p.setFont(QFont("DejaVu Sans", 28))
+            p.setFont(QFont("Noto Music", 28))
             p.drawText(6, staff_top + 32, "𝄢")
             p.setFont(QFont("Sans", 7, QFont.Bold))
             p.drawText(16, staff_top + 48, "8")
         else:
-            p.setFont(QFont("DejaVu Sans", 34))
+            p.setFont(QFont("Noto Music", 34))
             p.drawText(6, staff_top + 38, "𝄞")
             p.setFont(QFont("Sans", 7, QFont.Bold))
             if clef == "G8va":
@@ -183,9 +183,9 @@ class TropaLaneCanvas(QWidget):
                 rest_sym = next((r for _, dv, _, r in DURATIONS if abs(dv - ev.duration) < 0.01), "𝄽")
                 dot_s = "." if ev.dotted else ""
                 p.setPen(QColor("#444444"))
-                p.setFont(QFont("DejaVu Sans", 14))
+                p.setFont(QFont("Noto Music", 14))
                 p.drawText(QRectF(x1, tab_top, 26, row_h * 2), Qt.AlignCenter, f"{rest_sym}{dot_s}")
-                p.setFont(QFont("DejaVu Sans", 19))
+                p.setFont(QFont("Noto Music", 19))
                 p.drawText(QRectF(x1, staff_top, 26, 4 * spacing), Qt.AlignCenter, f"{rest_sym}{dot_s}")
                 prev_xc = None
             elif ev.row in tuning and ev.tube in tuning[ev.row]:

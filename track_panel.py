@@ -1,4 +1,5 @@
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel, QSlider
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel, QSlider, QMenu
+from PySide6.QtGui import QAction
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QLinearGradient
 
@@ -75,6 +76,7 @@ class TrackRowWidget(QWidget):
     selected = Signal(int)
     state_changed = Signal()
     delete_requested = Signal(int)
+    rename_requested = Signal(int)
 
     def __init__(self, idx, track, is_active, max_project_ticks, can_delete=False, parent=None):
         super().__init__(parent)
@@ -101,6 +103,9 @@ class TrackRowWidget(QWidget):
             f"border: {border_style}; color: #111; border-radius: 4px;"
         )
         self.btn_select.clicked.connect(lambda: self.selected.emit(self.idx))
+        self.btn_select.installEventFilter(self)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
         layout.addWidget(self.btn_select)
 
         # Boton M (Mute)
@@ -184,3 +189,22 @@ class TrackRowWidget(QWidget):
             self.track.muted = False
             self.btn_mute.setChecked(False)
         self.state_changed.emit()
+
+    def eventFilter(self, obj, event):
+        from PySide6.QtCore import QEvent
+        if obj is self.btn_select and event.type() == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
+            if self.is_active:
+                self.rename_requested.emit(self.idx)
+                return True
+        return super().eventFilter(obj, event)
+
+    def _show_context_menu(self, pos):
+        menu = QMenu(self)
+        act_ren = QAction("✏️ Renombrar pista...", self)
+        act_ren.triggered.connect(lambda: self.rename_requested.emit(self.idx))
+        menu.addAction(act_ren)
+        if self.findChildren(QPushButton, "btn_del_track") or len(self.findChildren(QPushButton)) > 3:
+            act_del = QAction("🗑️ Quitar pista", self)
+            act_del.triggered.connect(lambda: self.delete_requested.emit(self.idx))
+            menu.addAction(act_del)
+        menu.exec(self.mapToGlobal(pos))
