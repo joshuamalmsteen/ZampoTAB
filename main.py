@@ -718,15 +718,15 @@ class MainWindow(QMainWindow):
             self.scroll.ensureVisible(int(x_l), int(y_off + 120), 50, 140)
         for i, btn in enumerate(getattr(self, "note_buttons", [])):
             active = (i == dur_idx and not is_rest)
-            btn.setStyleSheet("background-color: #BBDEFB; font-weight: bold;" if active else "")
+            btn.setStyleSheet("background-color: #BBDEFB; color: #111111; font-weight: bold; border-radius: 4px;" if active else "border-radius: 4px;")
         for i, btn in enumerate(getattr(self, "rest_buttons", [])):
             active = (i == dur_idx and is_rest)
-            btn.setStyleSheet("background-color: #C8E6C9; font-weight: bold;" if active else "")
-        self.btn_dot.setStyleSheet("background-color: #BBDEFB; font-weight: bold;" if is_dotted else "")
+            btn.setStyleSheet("background-color: #C8E6C9; color: #111111; font-weight: bold; border-radius: 4px;" if active else "border-radius: 4px;")
+        self.btn_dot.setStyleSheet("background-color: #BBDEFB; color: #111111; font-weight: bold; border-radius: 4px;" if is_dotted else "border-radius: 4px;")
         if hasattr(self, "btn_triplet"):
             ev_c = self.canvas.track.events[self.canvas.cursor_col]
             tr_act = getattr(ev_c, "triplet", False) if (ev_c.row or ev_c.is_rest) else getattr(self.canvas, "current_triplet", False)
-            self.btn_triplet.setStyleSheet("background-color: #BBDEFB; font-weight: bold;" if tr_act else "")
+            self.btn_triplet.setStyleSheet("background-color: #BBDEFB; color: #111111; font-weight: bold; border-radius: 4px;" if tr_act else "border-radius: 4px;")
 
     def refresh_tracks_ui(self):
         while self.tracks_container.count():
@@ -1139,6 +1139,10 @@ if __name__ == "__main__":
     else:
         app.setStyle("Fusion")
     base_d = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    from PySide6.QtGui import QFontDatabase
+    djv_font = os.path.join(base_d, "assets", "DejaVuSans.ttf")
+    if os.path.exists(djv_font):
+        QFontDatabase.addApplicationFont(djv_font)
     app.setWindowIcon(QIcon(os.path.join(base_d, "assets", "zampotab_icon.svg")))
 
     splash = ZampoSplashScreen()
