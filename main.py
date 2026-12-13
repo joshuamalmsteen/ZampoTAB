@@ -1098,10 +1098,46 @@ def _split_trenzada_two_musicians(self):
 
 MainWindow.split_trenzada_two_musicians = _split_trenzada_two_musicians
 
+def _apply_dark_fusion_palette(app):
+    from PySide6.QtGui import QPalette
+    app.setStyle("Fusion")
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor(45, 48, 52))
+    pal.setColor(QPalette.WindowText, QColor(235, 238, 240))
+    pal.setColor(QPalette.Base, QColor(32, 34, 37))
+    pal.setColor(QPalette.AlternateBase, QColor(45, 48, 52))
+    pal.setColor(QPalette.ToolTipBase, QColor(30, 32, 35))
+    pal.setColor(QPalette.ToolTipText, QColor(235, 238, 240))
+    pal.setColor(QPalette.Text, QColor(235, 238, 240))
+    pal.setColor(QPalette.Button, QColor(56, 60, 66))
+    pal.setColor(QPalette.ButtonText, QColor(235, 238, 240))
+    pal.setColor(QPalette.BrightText, QColor(255, 85, 85))
+    pal.setColor(QPalette.Highlight, QColor(42, 130, 218))
+    pal.setColor(QPalette.HighlightedText, QColor(255, 255, 255))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor(127, 132, 140))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor(127, 132, 140))
+    app.setPalette(pal)
+    if sys.platform == "darwin":
+        app.setFont(QFont("Helvetica Neue", 11))
+        app.setStyleSheet("""
+            QToolBar { spacing: 3px; padding: 2px; border: none; }
+            QToolButton { padding: 3px 5px; font-size: 11px; }
+            QPushButton { padding: 3px 8px; font-size: 11px; }
+            QComboBox, QSpinBox { padding: 2px 6px; font-size: 11px; }
+            QLabel { font-size: 11px; }
+            QMenuBar { background-color: #2D3034; color: #EBEFF0; font-size: 12px; }
+            QMenuBar::item:selected { background-color: #3E4349; }
+            QMenu { background-color: #2D3034; color: #EBEFF0; border: 1px solid #4A4F55; }
+            QMenu::item:selected { background-color: #2A82DA; }
+        """)
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    app.setStyle("Fusion")
     app.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeMenuBar, True)
+    if sys.platform in ("darwin", "win32"):
+        _apply_dark_fusion_palette(app)
+    else:
+        app.setStyle("Fusion")
     base_d = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     app.setWindowIcon(QIcon(os.path.join(base_d, "assets", "zampotab_icon.svg")))
 

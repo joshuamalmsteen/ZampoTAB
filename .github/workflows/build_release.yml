@@ -25,9 +25,12 @@ jobs:
           choco install fluidsynth -y
       - name: Empaquetar ZampoTAB.exe
         run: |
-          $fsBin = "C:\tools\fluidsynth\bin"
-          if (!(Test-Path $fsBin)) { $fsBin = (Get-ChildItem -Path C:\ -Filter "libfluidsynth*.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName }
-          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.ico --add-data "assets;assets" --add-data "LICENSE;." --add-binary "$fsBin\*.dll;." main.py
+          $dllFile = Get-ChildItem -Path "C:\tools","C:\ProgramData\chocolatey" -Filter "libfluidsynth*.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dllFile) { throw "No se encontro libfluidsynth.dll" }
+          $fsBin = $dllFile.DirectoryName
+          Write-Host "FluidSynth DLLs encontradas en: $fsBin"
+          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.ico --add-data "assets;assets" --add-data "LICENSE;." main.py
+          Copy-Item "$fsBin\*.dll" -Destination "dist\ZampoTAB\" -Force
           Compress-Archive -Path dist/ZampoTAB/* -DestinationPath ZampoTAB-Windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -48,9 +51,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Instalar FluidSynth y PyInstaller
+      - name: Instalar FluidSynth, dylibbundler y PyInstaller
         run: |
-          brew install fluid-synth
+          brew install fluid-synth dylibbundler
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pillow
       - name: Empaquetar ZampoTAB.app (${{ matrix.arch_name }})
@@ -59,7 +62,11 @@ jobs:
         run: |
           BREW_PREFIX=$(brew --prefix)
           FS_DYLIB=$(realpath "$BREW_PREFIX/lib/libfluidsynth.dylib")
-          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.png --add-data "assets:assets" --add-data "LICENSE:." --add-binary "$FS_DYLIB:." main.py
+          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.png --add-data "assets:assets" --add-data "LICENSE:." main.py
+          mkdir -p dist/ZampoTAB.app/Contents/Frameworks
+          cp -L "$FS_DYLIB" dist/ZampoTAB.app/Contents/Frameworks/libfluidsynth.dylib
+          chmod +w dist/ZampoTAB.app/Contents/Frameworks/libfluidsynth.dylib
+          dylibbundler -of -b -x dist/ZampoTAB.app/Contents/Frameworks/libfluidsynth.dylib -d dist/ZampoTAB.app/Contents/Frameworks -p @executable_path/../Frameworks
           codesign --force --deep --sign - dist/ZampoTAB.app
           cd dist && zip -r ../ZampoTAB-macOS-${{ matrix.arch_name }}.zip ZampoTAB.app
       - uses: actions/upload-artifact@v4

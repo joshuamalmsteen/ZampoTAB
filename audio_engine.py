@@ -1,6 +1,8 @@
 import os
 import sys
 import glob
+import ctypes
+import ctypes.util
 
 class SoundEngine:
     def __init__(self):
@@ -9,21 +11,29 @@ class SoundEngine:
         self.backend_name = "Sin audio"
         self._init_fluidsynth()
 
-    def _find_soundfont(self):
-        base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-        exe_dir = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else base_dir
+    def _candidate_dirs(self):
+        dirs = []
+        if getattr(sys, "_MEIPASS", None):
+            dirs.append(sys._MEIPASS)
+        if getattr(sys, "frozen", False):
+            exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+            dirs.append(exe_dir)
+            if sys.platform == "darwin":
+                # Dentro de ZampoTAB.app/Contents/MacOS -> Frameworks y Resources
+                contents_dir = os.path.dirname(exe_dir)
+                dirs.append(os.path.join(contents_dir, "Frameworks"))
+                dirs.append(os.path.join(contents_dir, "Resources"))
+        here = os.path.dirname(os.path.abspath(__file__))
+        dirs.append(here)
+        return list(dict.fromkeys(dirs))
 
+    def _find_soundfont(self):
         # 1. Priorizar SoundFont embebido en assets/ o raiz (Windows, macOS, AppImage, .deb)
-        search_dirs = [
-            os.path.join(base_dir, "assets"),
-            base_dir,
-            os.path.join(exe_dir, "assets"),
-            exe_dir,
-        ]
-        for d in search_dirs:
-            sf2_files = glob.glob(os.path.join(d, "*.sf2"))
-            if sf2_files:
-                return sorted(sf2_files)[0]
+        for base in self._candidate_dirs():
+            for d in [os.path.join(base, "assets"), base]:
+                sf2_files = glob.glob(os.path.join(d, "*.sf2"))
+                if sf2_files:
+                    return sorted(sf2_files)[0]
 
         # 2. Buscar bancos instalados en el sistema (Linux / macOS Homebrew)
         candidates = [
@@ -40,17 +50,50 @@ class SoundEngine:
                 return path
         return None
 
+    def _patch_find_library(self):
+        patterns = []
+        if sys.platform == "win32":
+            patterns = ["libfluidsynth*.dll", "fluidsynth*.dll"]
+        elif sys.platform == "darwin":
+            patterns = ["libfluidsynth*.dylib"]
+        else:
+            patterns = ["libfluidsynth*.so*"]
+
+        found_lib = None
+        for d in self._candidate_dirs():
+            if sys.platform == "win32" and hasattr(os, "add_dll_directory") and os.path.isdir(d):
+                try:
+                    os.add_dll_directory(d)
+                except Exception:
+                    pass
+            if os.path.isdir(d):
+                os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+            for pat in patterns:
+                matches = glob.glob(os.path.join(d, pat))
+                if matches:
+                    found_lib = sorted(matches)[0]
+                    break
+            if found_lib:
+                break
+
+        if found_lib:
+            orig_find = ctypes.util.find_library
+            def _custom_find(name):
+                if "fluidsynth" in name.lower():
+                    return found_lib
+                return orig_find(name)
+            ctypes.util.find_library = _custom_find
+            try:
+                ctypes.CDLL(found_lib)
+            except Exception as e:
+                print("Aviso precargando libfluidsynth:", e)
+
     def _init_fluidsynth(self):
         sf_path = self._find_soundfont()
         if not sf_path:
             return
         try:
-            if getattr(sys, "frozen", False):
-                base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-                if sys.platform == "win32" and hasattr(os, "add_dll_directory"):
-                    os.add_dll_directory(base_dir)
-                os.environ["PATH"] = base_dir + os.pathsep + os.environ.get("PATH", "")
-
+            self._patch_find_library()
             import fluidsynth
             self.fs = fluidsynth.Synth()
 
