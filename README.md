@@ -13,3 +13,18 @@ Programado con asistencia de Inteligencia Artificial (Google Gemini) bajo licenc
 - **Trenzado de dos músicos (`Arka / Ira`):** Separa automáticamente una melodía en dos pistas independientes paneadas a izquierda y derecha para ensayar el trenzado silenciando una voz.
 - **Modo Tropa (DAW):** Vista horizontal apilada con controles de Mute, Solo, Volumen, Paneo, Metrónomo y Cuenta atrás.
 - **Exportación profesional a PDF (A4):** Individual, todas las pistas por separado, Tablatura compacta o Partitura General de Tropa.
+
+## 📥 Descarga e Instalación (Windows, macOS y Linux)
+Puedes descargar los instaladores listos para usar desde la sección **Releases** de este repositorio:
+
+- **Windows (`ZampoTAB-Windows-x64.zip`):**
+  1. Descomprime el archivo `.zip` en cualquier carpeta y ejecuta **`ZampoTAB.exe`**.
+  2. *Nota de primera ejecución:* Como el proyecto es software libre sin certificado comercial de pago, si Windows SmartScreen muestra *"Windows protegió su PC"*, haz clic en **Más información** -> **Ejecutar de todas formas**.
+
+- **macOS (`ZampoTAB-macOS-Universal.zip` — Intel y Apple Silicon M1/M2/M3/M4):**
+  1. Descomprime el archivo y mueve **`ZampoTAB.app`** a tu carpeta *Aplicaciones*.
+  2. La primera vez, haz **clic derecho sobre ZampoTAB.app -> Abrir** (o autorízalo en *Ajustes del Sistema -> Privacidad y seguridad -> Abrir de todos modos*).
+
+- **Linux (`ZampoTAB-1.0.0-amd64.deb` y `ZampoTAB-1.0.0-x86_64.AppImage`):**
+  - **Ubuntu / Debian (`.deb`):** `sudo apt install ./ZampoTAB-1.0.0-amd64.deb`
+  - **Portable universal (`.AppImage`):** `chmod +x ZampoTAB-1.0.0-x86_64.AppImage && ./ZampoTAB-1.0.0-x86_64.AppImage`
