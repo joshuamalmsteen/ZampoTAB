@@ -872,10 +872,14 @@ class MainWindow(QMainWindow):
     def toggle_phrase_break(self):
         col = self.canvas.cursor_col
         events = self.canvas.track.events
-        target = col if events[col].row else max(0, col - 1)
-        if events[target].row:
-            events[target].phrase_break = not events[target].phrase_break
-        self.canvas.update()
+        target = col
+        while target > 0 and (events[target].row is None or events[target].is_rest):
+            target -= 1
+        if 0 <= target < len(events) and events[target].row is not None and not events[target].is_rest:
+            events[target].phrase_break = not getattr(events[target], "phrase_break", False)
+            self.mark_dirty()
+            self.canvas.update()
+        self.canvas.setFocus()
 
 
 

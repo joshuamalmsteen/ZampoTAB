@@ -1691,7 +1691,14 @@ def _master_key_press(self, event):
     elif key == Qt.Key_L:
         self.toggle_tie()
     elif key in (Qt.Key_R, Qt.Key_Comma):
-        self.toggle_phrase_break()
+        target = self.cursor_col
+        while target > 0 and (events[target].row is None or events[target].is_rest):
+            target -= 1
+        if 0 <= target < len(events) and events[target].row is not None and not events[target].is_rest:
+            events[target].phrase_break = not getattr(events[target], "phrase_break", False)
+            self.score_modified.emit()
+            self.update()
+        return
     elif key == Qt.Key_Period:
         self.toggle_dotted()
         self.sync_cursor_state()
