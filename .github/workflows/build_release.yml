@@ -17,14 +17,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Instalar dependencias y PyInstaller
+      - name: Instalar dependencias, FluidSynth DLL y PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pillow
           python -c "from PIL import Image; Image.open('assets/zampotab_icon.png').save('assets/zampotab_icon.ico')"
+          choco install fluidsynth -y
       - name: Empaquetar ZampoTAB.exe
         run: |
-          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.ico --add-data "assets;assets" --add-data "LICENSE;." main.py
+          $fsBin = "C:\tools\fluidsynth\bin"
+          if (!(Test-Path $fsBin)) { $fsBin = (Get-ChildItem -Path C:\ -Filter "libfluidsynth*.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName }
+          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.ico --add-data "assets;assets" --add-data "LICENSE;." --add-binary "$fsBin\*.dll;." main.py
           Compress-Archive -Path dist/ZampoTAB/* -DestinationPath ZampoTAB-Windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -54,7 +57,10 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
-          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.png --add-data "assets:assets" --add-data "LICENSE:." main.py
+          BREW_PREFIX=$(brew --prefix)
+          FS_DYLIB=$(realpath "$BREW_PREFIX/lib/libfluidsynth.dylib")
+          pyinstaller --noconfirm --windowed --name ZampoTAB --icon assets/zampotab_icon.png --add-data "assets:assets" --add-data "LICENSE:." --add-binary "$FS_DYLIB:." main.py
+          codesign --force --deep --sign - dist/ZampoTAB.app
           cd dist && zip -r ../ZampoTAB-macOS-${{ matrix.arch_name }}.zip ZampoTAB.app
       - uses: actions/upload-artifact@v4
         with:
@@ -85,7 +91,7 @@ jobs:
           printf '#!/bin/sh\nexec /opt/zampotab/zampotab "$@"\n' > pkg_deb/usr/bin/zampotab
           chmod +x pkg_deb/usr/bin/zampotab
           printf '[Desktop Entry]\nName=ZampoTAB\nComment=Editor de Tablaturas y Partituras para Siku\nExec=zampotab %%f\nIcon=zampotab\nTerminal=false\nType=Application\nCategories=AudioVideo;Music;\n' > pkg_deb/usr/share/applications/zampotab.desktop
-          printf 'Package: zampotab\nVersion: 1.0.0\nSection: sound\nPriority: optional\nArchitecture: amd64\nDepends: libfluidsynth3\nMaintainer: Josue Morales <joshuamalmsteen@users.noreply.github.com>\nDescription: Editor libre de tablaturas (Arka/Ira) y partituras multipista para Siku.\n' > pkg_deb/DEBIAN/control
+          printf 'Package: zampotab\nVersion: 1.0.0\nSection: sound\nPriority: optional\nArchitecture: amd64\nDepends: libfluidsynth3\nMaintainer: Josue Morales <joshuamalmsteen@https://github.com>\nDescription: Editor libre de tablaturas (Arka/Ira) y partituras multipista para Siku.\n' > pkg_deb/DEBIAN/control
           dpkg-deb --build pkg_deb ZampoTAB-1.0.0-amd64.deb
       - name: Construir AppImage universal
         run: |
@@ -95,7 +101,7 @@ jobs:
           printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "${0}")")"\nexec "${HERE}/usr/bin/zampotab" "$@"\n' > AppDir/AppRun
           chmod +x AppDir/AppRun
           printf '[Desktop Entry]\nName=ZampoTAB\nExec=zampotab\nIcon=zampotab\nType=Application\nCategories=AudioVideo;Music;\n' > AppDir/zampotab.desktop
-          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          wget -q https://github.com -O appimagetool
           chmod +x appimagetool
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir ZampoTAB-1.0.0-x86_64.AppImage
       - uses: actions/upload-artifact@v4

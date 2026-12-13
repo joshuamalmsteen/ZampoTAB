@@ -1100,6 +1100,8 @@ MainWindow.split_trenzada_two_musicians = _split_trenzada_two_musicians
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeMenuBar, True)
     base_d = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     app.setWindowIcon(QIcon(os.path.join(base_d, "assets", "zampotab_icon.svg")))
 

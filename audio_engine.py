@@ -1,4 +1,5 @@
 import os
+import sys
 import glob
 
 class SoundEngine:
@@ -9,19 +10,30 @@ class SoundEngine:
         self._init_fluidsynth()
 
     def _find_soundfont(self):
-        # 1. Priorizar SoundFont embebido en la carpeta del programa (para distribución)
-        local_dir = os.path.dirname(os.path.abspath(__file__))
-        local_sf2 = glob.glob(os.path.join(local_dir, "*.sf2"))
-        if local_sf2:
-            return next(iter(local_sf2))
+        base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else base_dir
 
-        # 2. Buscar bancos instalados en Linux (Ubuntu / Manjaro)
+        # 1. Priorizar SoundFont embebido en assets/ o raiz (Windows, macOS, AppImage, .deb)
+        search_dirs = [
+            os.path.join(base_dir, "assets"),
+            base_dir,
+            os.path.join(exe_dir, "assets"),
+            exe_dir,
+        ]
+        for d in search_dirs:
+            sf2_files = glob.glob(os.path.join(d, "*.sf2"))
+            if sf2_files:
+                return sorted(sf2_files)[0]
+
+        # 2. Buscar bancos instalados en el sistema (Linux / macOS Homebrew)
         candidates = [
             "/usr/share/sounds/sf2/FluidR3_GM.sf2",
             "/usr/share/sounds/sf2/Roland SC-55 v3.7.sf2",
             "/usr/share/sounds/sf2/TimGM6mb.sf2",
             "/usr/share/soundfonts/FluidR3_GM.sf2",
             "/usr/share/soundfonts/default.sf2",
+            "/opt/homebrew/share/soundfonts/default.sf2",
+            "/usr/local/share/soundfonts/default.sf2",
         ]
         for path in candidates:
             if os.path.exists(path):
@@ -33,21 +45,39 @@ class SoundEngine:
         if not sf_path:
             return
         try:
+            if getattr(sys, "frozen", False):
+                base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+                if sys.platform == "win32" and hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(base_dir)
+                os.environ["PATH"] = base_dir + os.pathsep + os.environ.get("PATH", "")
+
             import fluidsynth
             self.fs = fluidsynth.Synth()
-            # En Ubuntu/Linux PipeWire/PulseAudio o ALSA funcionan directo
-            for driver in ["pulseaudio", "pipewire", "alsa", None]:
+
+            if sys.platform == "win32":
+                drivers = ["dsound", "wasapi", "winmm", None]
+            elif sys.platform == "darwin":
+                drivers = ["coreaudio", None]
+            else:
+                drivers = ["pulseaudio", "pipewire", "alsa", None]
+
+            started = False
+            for driver in drivers:
                 try:
                     if driver:
                         self.fs.start(driver=driver)
                     else:
                         self.fs.start()
+                    started = True
                     break
                 except Exception:
                     continue
 
+            if not started:
+                self.fs = None
+                return
+
             self.sfid = self.fs.sfload(sf_path)
-            # Asignar instrumento 75 (Pan Flute / Zampoña) en los primeros 8 canales MIDI
             for ch in [c for c in range(16) if c != 9]:
                 self.fs.program_select(ch, self.sfid, 0, 75)
             # Asignar banco 128 (Percusion GM) al canal 9 para el metronomo
