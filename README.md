@@ -70,3 +70,6 @@ pip install pyinstaller pillow
 pyinstaller --noconfirm --windowed --name ZampoTAB --add-data "assets:assets" --add-data "LICENSE:." main.py
 ```
 *(En Windows cambia el separador `--add-data "assets;assets" --add-data "LICENSE;."` e instala FluidSynth para incluir sus `.dll`).*
+
+## 💬 Soporte, Reporte de Fallos y Sugerencias
+Si encuentras algún error o tienes ideas para mejorar **ZampoTAB**, puedes abrir un reporte en la pestaña **Issues** de este repositorio indicando tu sistema operativo (Windows, macOS o Linux) y los pasos para reproducir el problema.
