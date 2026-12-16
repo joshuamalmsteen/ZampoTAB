@@ -51,7 +51,7 @@ class ZampoSplashScreen(QWidget):
         )
         v_text.addWidget(lbl_title)
 
-        lbl_ver = QLabel("v 1.00")
+        lbl_ver = QLabel("v 1.01")
         lbl_ver.setFont(QFont("Sans", 11, QFont.Bold))
         lbl_ver.setStyleSheet("color: #111111;")
         v_text.addWidget(lbl_ver)

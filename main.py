@@ -379,6 +379,15 @@ class MainWindow(QMainWindow):
         return SIKU_REGISTERS.get(reg, {"shift": 0})["shift"]
 
     def preview_single_note(self, midi_val, row, tube):
+        tr = self.tracks[self.active_track_idx]
+        if getattr(tr, "tube_layout", "7+6") == "7+6":
+            if (row == "arka" and tube >= 8) or (row == "ira" and tube >= 7):
+                tr.tube_layout = "8+7"
+                self.layout_combo.blockSignals(True)
+                self.layout_combo.setCurrentIndex(1)
+                self.layout_combo.blockSignals(False)
+                self.panflute.update()
+                self.refresh_tracks_ui()
         self.audio.stop_all()
         shift = self.get_track_octave_shift(self.tracks[self.active_track_idx])
         shifted_midi = midi_val + shift
@@ -1022,7 +1031,7 @@ def show_user_guide(self):
 def show_about_dialog(self):
     QMessageBox.about(
         self, "Acerca de ZampoTab",
-        "<h3>ZampoTab v1.0</h3>"
+        "<h3>ZampoTab v1.0.1</h3>"
         "<p>Editor libre de tablaturas (Arka / Ira) y partituras multipista para Siku y tropas andinas.</p>"
         "<p><b>Autor y Diseño:</b> Josué Morales (Joshuamalmsteen) — Cajamarca, Perú<br>"
         "<b>Desarrollo:</b> Programado con asistencia de Inteligencia Artificial (Google Gemini)<br>"

@@ -1,4 +1,4 @@
-# ZampoTAB v1.00 🎶
+# ZampoTAB v1.01 🎶
 **Editor libre de tablaturas y partituras multipista para Siku y tropas andinas.**
 
 *«Aprende, crea y comparte»*  
@@ -26,9 +26,9 @@ Puedes descargar los instaladores listos para usar desde la sección **Releases*
   2. Descomprime el archivo y mueve **`ZampoTAB.app`** a tu carpeta *Aplicaciones*.
   3. *Nota de primera ejecución (Gatekeeper):* Al no contar con firma de pago de Apple Developer, haz **clic derecho sobre ZampoTAB.app -> Abrir** (o ve a *Ajustes del Sistema -> Privacidad y seguridad* y pulsa **Abrir de todos modos**).
 
-- **Linux (`ZampoTAB-1.0.0-amd64.deb` y `ZampoTAB-1.0.0-x86_64.AppImage`):**
-  - **Ubuntu / Debian (`.deb`):** `sudo apt install ./ZampoTAB-1.0.0-amd64.deb`
-  - **Portable universal (`.AppImage`):** `chmod +x ZampoTAB-1.0.0-x86_64.AppImage && ./ZampoTAB-1.0.0-x86_64.AppImage`
+- **Linux (`ZampoTAB-1.0.1-amd64.deb` y `ZampoTAB-1.0.1-x86_64.AppImage`):**
+  - **Ubuntu / Debian (`.deb`):** `sudo apt install ./ZampoTAB-1.0.1-amd64.deb`
+  - **Portable universal (`.AppImage`):** `chmod +x ZampoTAB-1.0.1-x86_64.AppImage && ./ZampoTAB-1.0.1-x86_64.AppImage`
 
 ## 💻 Requisitos del Sistema y Compatibilidad de Procesadores
 

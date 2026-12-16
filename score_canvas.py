@@ -23,7 +23,7 @@ class ScoreCanvas(QWidget):
         self.cursor_row = "arka"
 
         self.left_margin = 125
-        self.min_col_width = 46
+        self.min_col_width = 62
         self.tab_top = 20
         self.row_height = 42
         self.staff_top = 155
@@ -88,7 +88,8 @@ class ScoreCanvas(QWidget):
             has_real_notes = any(ev.row is not None or ev.is_rest for _, ev, _ in m_events)
             target_b, _ = _get_measure_beats(self, m_idx + 1)
             has_ghost = has_real_notes and (total_beats < target_b - 0.001)
-            slots = max(4, len(m_events) + (1 if has_ghost else 0))
+            raw_slots = len(m_events) + (1 if has_ghost else 0)
+            slots = max(2.2, float(raw_slots))
             m_w = slots * self.min_col_width
             if curr_sys and (curr_w + m_w > usable_w):
                 systems.append(curr_sys)
@@ -324,7 +325,7 @@ class ScoreCanvas(QWidget):
                     painter.drawText(ts_x, y_off + self.staff_top + 22, "4")
                     painter.drawText(ts_x, y_off + self.staff_top + 44, "4")
             total_base_w = sum(m[3] for m in sys_measures)
-            scale_x = usable_w / total_base_w if (sys_idx < len(systems) - 1 or len(sys_measures) >= 3) else 1.0
+            scale_x = min(1.35, usable_w / total_base_w) if (sys_idx < len(systems) - 1) else 1.0
             curr_x = float(self.left_margin)
 
             for m_pos, (bar_num, m_events, total_beats, base_w, has_ghost) in enumerate(sys_measures):
@@ -351,7 +352,8 @@ class ScoreCanvas(QWidget):
                 has_trailing_cursor = (not print_mode) and any(
                     ev.row is None and not ev.is_rest for _, ev, _ in m_events
                 )
-                slots = max(4, len(m_events) + (1 if (has_ghost and not has_trailing_cursor) else 0))
+                raw_d_slots = len(m_events) + (1 if (has_ghost and not has_trailing_cursor) else 0)
+                slots = max(2.2, float(raw_d_slots))
                 slot_w = actual_m_w / slots
                 ev_positions = []
                 for idx_in_m, (ev_idx, ev, _) in enumerate(m_events):
@@ -1341,11 +1343,7 @@ def _isolated_measure_duration_change(self, new_dur=None, toggle_dot=False):
     if toggle_dot:
         ev.dotted = not ev.dotted
 
-    new_total = sum(events[i].effective_duration() for i in indices)
-    if new_total > cap + 0.001:
-        # Si excede la capacidad del compas actual, revertir para no contaminar el compas siguiente
-        ev.duration, ev.dotted = old_dur, old_dot
-        return True
+    # Flujo continuo: permitir que al aumentar la duracion las notas siguientes se desplacen al siguiente compas
 
     if toggle_dot:
         self.current_dotted = ev.dotted
