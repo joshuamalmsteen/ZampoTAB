@@ -44,10 +44,10 @@ ZampoTAB es una aplicación ligera; sin embargo, los paquetes precompilados ofic
 
 Si deseas colaborar en el desarrollo, empaquetar tu propio binario o usar ZampoTAB en una computadora antigua (como un **Core 2 Duo** o **Athlon 64** donde los instaladores oficiales arrojan `Illegal instruction`), sigue los pasos según tu sistema:
 
-### 1. En Linux antiguos (Manjaro / Arch Linux) — *Usa Qt6 nativo compatible con Core 2 Duo*
+### 1. En Linux antiguos (Manjaro / Arch Linux) — *Usa Qt6 nativo compatible con Core 2 Duo y otros procesadores antiguos*
 ```bash
 sudo pacman -S --needed git python pyside6 fluidsynth soundfont-fluid python-pip
-git clone https://github.com ~/ZampoTab
+git clone https://github.com/joshuamalmsteen/ZampoTAB ~/ZampoTab
 pip install --user --break-system-packages pyfluidsynth
 python3 ~/ZampoTab/main.py
 ```
@@ -55,7 +55,7 @@ python3 ~/ZampoTab/main.py
 ### 2. En Ubuntu / Debian (Desarrollo general)
 ```bash
 sudo apt update && sudo apt install -y git python3 python3-venv python3-pip libfluidsynth3 fluid-soundfont-gm
-git clone https://github.com ~/ZampoTab
+git clone https://github.com/joshuamalmsteen/ZampoTAB ~/ZampoTab
 cd ~/ZampoTab
 python3 -m venv venv
 source venv/bin/activate
