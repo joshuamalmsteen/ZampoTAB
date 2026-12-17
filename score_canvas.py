@@ -137,6 +137,8 @@ class ScoreCanvas(QWidget):
         return systems
 
     def sync_cursor_state(self):
+        if hasattr(self, "on_tool_modes_changed"):
+            self.on_tool_modes_changed()
         ev = self.track.events[self.cursor_col]
         if ev.row is not None or ev.is_rest:
             for idx, item in enumerate(DURATIONS):
