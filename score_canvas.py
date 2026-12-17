@@ -192,7 +192,6 @@ class ScoreCanvas(QWidget):
         self.current_duration_idx = max(0, min(len(DURATIONS) - 1, idx))
         ev = self.track.events[self.cursor_col]
         if ev.row is not None or ev.is_rest:
-            self.save_undo_state()
             ev.duration = self.get_current_duration_val()
         self.update()
 
@@ -658,7 +657,6 @@ class ScoreCanvas(QWidget):
             if curr_idx != -1:
                 new_idx = max(0, min(len(all_notes) - 1, curr_idx + step_dir))
                 _, n_row, n_tube, n_tuple = all_notes[new_idx]
-                self.save_undo_state()
                 self.cursor_row = n_row
                 events[self.cursor_col] = NoteEvent(n_row, n_tube, ev.duration, ev.dotted, ev.phrase_break)
                 self.note_triggered.emit(n_tuple[1], n_row, n_tube)
@@ -710,14 +708,12 @@ class ScoreCanvas(QWidget):
         elif key in (Qt.Key_W, Qt.Key_S):
             self.shift_selected_note(1 if key == Qt.Key_W else -1)
         elif key == Qt.Key_0:
-            self.save_undo_state()
             self.sel_start = self.sel_end = None
             self.insert_rest()
         elif Qt.Key_1 <= key <= Qt.Key_8:
             tube_num = key - Qt.Key_0
             row_map = self.get_tuning().get(self.cursor_row, {})
             if tube_num in row_map:
-                self.save_undo_state()
                 self.sel_start = self.sel_end = None
                 existing = events[self.cursor_col]
                 dur = existing.duration if (existing.row is not None or existing.is_rest) else self.get_current_duration_val()
@@ -777,18 +773,14 @@ class ScoreCanvas(QWidget):
         elif key in (Qt.Key_R, Qt.Key_Comma):
             target = self.cursor_col if events[self.cursor_col].row else max(0, self.cursor_col - 1)
             if events[target].row:
-                self.save_undo_state()
                 events[target].phrase_break = not events[target].phrase_break
             self.update()
         elif event.text() == ".":
-            self.save_undo_state()
             is_dot = self.toggle_dotted()
             self.cursor_changed.emit(self.current_duration_idx, is_dot, getattr(self, "rest_mode", False))
         elif event.text() == "+":
-            self.save_undo_state()
             self.change_duration(1)
         elif event.text() == "-":
-            self.save_undo_state()
             self.change_duration(-1)
     def mousePressEvent(self, event):
         self.setFocus()
@@ -972,6 +964,15 @@ def _render_measure_overlays(self, painter):
         painter.setPen(QColor("#FFFFFF"))
         painter.setFont(QFont("Sans", 9, QFont.Bold))
         painter.drawText(QRectF(bx, 2, bw, 22), Qt.AlignCenter, "📋 MODO PEGAR: Haz clic en el compás destino | ESC cancelar")
+    elif getattr(self, "erase_block_mode", False):
+        bw = 460
+        bx = max(130, (self.width() - bw) / 2.0)
+        painter.setBrush(QColor("#C62828"))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(QRectF(bx, 2, bw, 22), 5, 5)
+        painter.setPen(QColor("#FFFFFF"))
+        painter.setFont(QFont("Sans", 9, QFont.Bold))
+        painter.drawText(QRectF(bx, 2, bw, 22), Qt.AlignCenter, "🗑️ BORRAR BLOQUE: Haz clic en el compás que deseas eliminar | ESC salir")
 
 _orig_paint_m = ScoreCanvas.paintEvent
 def _paint_m_wrap(self, event):
@@ -1004,6 +1005,9 @@ def _find_measure_at(self, x, y):
 def _toggle_m_select(self):
     self.select_mode = not getattr(self, "select_mode", False)
     self.paste_mode = False
+    if self.select_mode:
+        self.set_eraser_mode(False)
+        self.set_erase_block_mode(False)
     self.sel_m_start = None
     self.sel_m_end = None
     self.update()
@@ -1888,6 +1892,10 @@ def _master_key_press(self, event):
                 ev_curr.glissando = False
                 if self.cursor_col > 0:
                     events[self.cursor_col - 1].tied = False
+            elif ev_curr.is_rest:
+                events.pop(self.cursor_col)
+                self.normalize_magnetic()
+                self.cursor_col = min(self.cursor_col, len(self.track.events) - 1)
         self.sync_cursor_state()
         self.update()
 
@@ -2000,8 +2008,14 @@ def _mouse_move_with_hover_guide(self, event):
     sys_idx = int(y // sys_h)
     y_off = sys_idx * sys_h
     local_y = y - y_off
+    valid_y_offs = {yo for _, _, yo, _ in getattr(self, "measure_boxes", [])}
+    if y_off not in valid_y_offs:
+        self._hover_guide = None
+        self.update()
+        _prev_mouse_move_hg(self, event)
+        return
 
-    if getattr(self, "select_mode", False) or getattr(self, "rest_mode", False):
+    if getattr(self, "select_mode", False) or getattr(self, "rest_mode", False) or getattr(self, "eraser_mode", False) or getattr(self, "erase_block_mode", False):
         self._hover_guide = None
         self.update()
         _prev_mouse_move_hg(self, event)
@@ -2034,7 +2048,7 @@ ScoreCanvas.mouseMoveEvent = _mouse_move_with_hover_guide
 _prev_overlay_hg = ScoreCanvas.render_overlays
 def _overlay_with_hover_guide(self, painter):
     _prev_overlay_hg(self, painter)
-    if getattr(self, "select_mode", False) or getattr(self, "rest_mode", False):
+    if getattr(self, "select_mode", False) or getattr(self, "rest_mode", False) or getattr(self, "eraser_mode", False) or getattr(self, "erase_block_mode", False):
         return
     hg = getattr(self, "_hover_guide", None)
     if not hg:
@@ -2064,3 +2078,87 @@ def _overlay_with_hover_guide(self, painter):
     painter.restore()
 
 ScoreCanvas.render_overlays = _overlay_with_hover_guide
+
+def _set_eraser_mode(self, active):
+    self.eraser_mode = bool(active)
+    if self.eraser_mode:
+        self.erase_block_mode = False
+        self.select_mode = False
+        self._hover_guide = None
+        self.setCursor(Qt.PointingHandCursor)
+    else:
+        self.unsetCursor()
+    if hasattr(self, "on_tool_modes_changed"):
+        self.on_tool_modes_changed()
+    self.update()
+
+def _set_erase_block_mode(self, active):
+    self.erase_block_mode = bool(active)
+    if self.erase_block_mode:
+        self.eraser_mode = False
+        self.select_mode = False
+        self._hover_guide = None
+        self.setCursor(Qt.PointingHandCursor)
+    else:
+        self.unsetCursor()
+    if hasattr(self, "on_tool_modes_changed"):
+        self.on_tool_modes_changed()
+    self.update()
+
+ScoreCanvas.set_eraser_mode = _set_eraser_mode
+ScoreCanvas.set_erase_block_mode = _set_erase_block_mode
+
+_prev_press_eraser = ScoreCanvas.mousePressEvent
+def _mouse_press_with_erasers(self, event):
+    x, y = event.position().x(), event.position().y()
+    sys_h = self.get_system_height(True)
+    events = self.track.events
+    if getattr(self, "erase_block_mode", False):
+        hit_m = next((i for i, (l, r, yo, _) in enumerate(getattr(self, "measure_boxes", [])) if l <= x <= r and yo <= y < yo + sys_h), None)
+        if hit_m is not None:
+            measures = self.build_measures()
+            if hit_m < len(measures):
+                to_del = [ei for ei, eo, _ in measures[hit_m][0] if eo.row is not None or eo.is_rest]
+                if to_del:
+                    for ei in sorted(to_del, reverse=True):
+                        if ei < len(events) - 1: events.pop(ei)
+                    self.normalize_magnetic()
+                    self.cursor_col = min(self.cursor_col, len(self.track.events) - 1)
+                    self.sync_cursor_state(); self.score_modified.emit(); self.update()
+        else:
+            self.set_erase_block_mode(False)
+        return
+    if getattr(self, "eraser_mode", False):
+        hit_idx = next((ie for ie, (xl, xr, yo) in getattr(self, "event_rects", {}).items() if (xl - 2) <= x <= (xr + 2) and yo <= y < yo + sys_h and ie < len(events) - 1), None)
+        if hit_idx is not None:
+            ev_c = events[hit_idx]
+            if ev_c.row is not None:
+                ev_c._saved_row, ev_c._saved_tube = ev_c.row, ev_c.tube
+                ev_c.row = ev_c.tube = None; ev_c.is_rest = True; ev_c.tied = ev_c.glissando = False
+                if hit_idx > 0: events[hit_idx - 1].tied = False
+                self.cursor_col = hit_idx
+            elif ev_c.is_rest:
+                events.pop(hit_idx); self.normalize_magnetic()
+                self.cursor_col = min(hit_idx, len(self.track.events) - 1)
+            self.sync_cursor_state(); self.score_modified.emit(); self.update()
+        else:
+            self.set_eraser_mode(False)
+        return
+    _prev_press_eraser(self, event)
+
+ScoreCanvas.mousePressEvent = _mouse_press_with_erasers
+
+_prev_key_eraser = ScoreCanvas.keyPressEvent
+def _key_with_eraser(self, event):
+    if event.key() == Qt.Key_Escape:
+        if getattr(self, "eraser_mode", False) or getattr(self, "erase_block_mode", False):
+            self.set_eraser_mode(False); self.set_erase_block_mode(False); return
+        if getattr(self, "select_mode", False) or getattr(self, "paste_mode", False):
+            self.select_mode = False; self.paste_mode = False; self.sel_m_start = self.sel_m_end = None
+            if hasattr(self, "on_tool_modes_changed"): self.on_tool_modes_changed()
+            self.update(); return
+    if event.key() == Qt.Key_E and not (event.modifiers() & Qt.ControlModifier):
+        self.set_eraser_mode(not getattr(self, "eraser_mode", False)); return
+    _prev_key_eraser(self, event)
+
+ScoreCanvas.keyPressEvent = _key_with_eraser

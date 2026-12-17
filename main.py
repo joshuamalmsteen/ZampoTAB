@@ -88,9 +88,9 @@ class MainWindow(QMainWindow):
 
         edit_menu = menubar.addMenu("Edición")
         act_undo = QAction("↶ Deshacer (Ctrl+Z)", self)
-        act_undo.triggered.connect(self.global_undo)
+        act_undo.triggered.connect(lambda: (self.clear_erasers(), self.global_undo()))
         act_redo = QAction("↷ Rehacer (Ctrl+Y)", self)
-        act_redo.triggered.connect(lambda: self.canvas.redo())
+        act_redo.triggered.connect(lambda: (self.clear_erasers(), self.canvas.redo()))
         act_copy_rng = QAction("Copiar rango de compases...", self)
         act_copy_rng.triggered.connect(self.dialog_copy_range)
         act_paste_bar = QAction("Pegar a partir de compás...", self)
@@ -223,14 +223,18 @@ class MainWindow(QMainWindow):
         act_redo = QAction("↷ Rehacer (Ctrl+Y)", self)
         act_redo.triggered.connect(lambda: self.canvas.redo())
         act_up = QAction("▲ Subir nota (W)", self)
-        act_up.triggered.connect(lambda: self.canvas.shift_selected_note(1))
+        act_up.triggered.connect(lambda: (self.clear_erasers(), self.canvas.shift_selected_note(1)))
         act_down = QAction("▼ Bajar nota (A)", self)
-        act_down.triggered.connect(lambda: self.canvas.shift_selected_note(-1))
-        act_sel = QAction("⬚ Seleccionar bloque", self)
-        act_sel.triggered.connect(lambda: self.canvas.toggle_select_mode())
+        act_down.triggered.connect(lambda: (self.clear_erasers(), self.canvas.shift_selected_note(-1)))
+        self.act_sel = QAction("⬚ Seleccionar bloque", self)
+        self.act_sel.setCheckable(True)
+        self.act_sel.triggered.connect(lambda: (self.clear_erasers(), self.canvas.toggle_select_mode(), self.sync_tool_modes_ui()))
+        self.act_erase_blk = QAction("🗑️ Borrar bloque", self)
+        self.act_erase_blk.setCheckable(True)
+        self.act_erase_blk.triggered.connect(lambda chk: (self.canvas.set_erase_block_mode(chk), self.canvas.setFocus()))
         self.tb_edit.addActions([act_undo, act_redo])
         self.tb_edit.addSeparator()
-        self.tb_edit.addActions([act_up, act_down, act_sel])
+        self.tb_edit.addActions([act_up, act_down, self.act_sel, self.act_erase_blk])
         self.addToolBar(self.tb_edit)
 
         # --- SALTO A FILA 2: Dinamicas, Articulacion y Metrica ---
@@ -239,13 +243,13 @@ class MainWindow(QMainWindow):
         self.tb_music = QToolBar("Articulación y Métrica", self)
         self.tb_music.setMovable(True)
         act_breath = QAction("Corte Respiración (R)", self)
-        act_breath.triggered.connect(self.toggle_phrase_break)
+        act_breath.triggered.connect(lambda: (self.clear_erasers(), self.toggle_phrase_break()))
         act_tie = QAction("⌒ Ligar (L)", self)
-        act_tie.triggered.connect(lambda: self.canvas.toggle_tie())
+        act_tie.triggered.connect(lambda: (self.clear_erasers(), self.canvas.toggle_tie()))
         act_gliss = QAction("↗ Barrido (G)", self)
-        act_gliss.triggered.connect(lambda: self.canvas.toggle_glissando())
+        act_gliss.triggered.connect(lambda: (self.clear_erasers(), self.canvas.toggle_glissando()))
         act_ts = QAction("⏱ Compás (4/4, 2/4...)", self)
-        act_ts.triggered.connect(self.ask_time_signature)
+        act_ts.triggered.connect(lambda: (self.clear_erasers(), self.ask_time_signature()))
         self.tb_music.addActions([act_breath, act_tie, act_gliss, act_ts])
         self.tb_music.addSeparator()
         act_split_tb = QAction("🔀 Trenzado de dos músicos", self)
@@ -330,8 +334,16 @@ class MainWindow(QMainWindow):
         self.btn_split.setFixedSize(71, 30)
         self.btn_split.setFont(QFont("Sans", 9, QFont.Bold))
         self.btn_split.setStyleSheet("border-radius: 4px;")
-        self.btn_split.clicked.connect(lambda: (self.canvas.split_selected_event(), self.canvas.setFocus()))
+        self.btn_split.clicked.connect(lambda: (self.clear_erasers(), self.canvas.split_selected_event(), self.canvas.setFocus()))
         left_panel.addWidget(self.btn_split)
+        self.btn_eraser = QPushButton("🧹 Borrador")
+        self.btn_eraser.setCheckable(True)
+        self.btn_eraser.setToolTip("Borrador (E): 1er clic vuelve silencio; 2do clic borra silencio y corre notas")
+        self.btn_eraser.setFixedSize(71, 30)
+        self.btn_eraser.setFont(QFont("Sans", 9, QFont.Bold))
+        self.btn_eraser.setStyleSheet("QPushButton { border-radius: 4px; } QPushButton:checked { background-color: #D32F2F; color: #FFFFFF; border: 1px solid #FFCDD2; }")
+        self.btn_eraser.clicked.connect(lambda chk: (self.canvas.set_eraser_mode(chk), self.canvas.setFocus()))
+        left_panel.addWidget(self.btn_eraser)
 
         pm_row = QHBoxLayout()
         pm_row.setSpacing(3)
@@ -348,6 +360,7 @@ class MainWindow(QMainWindow):
         mid_layout.addLayout(left_panel)
         self.canvas = ScoreCanvas(first_track)
         self.canvas.cursor_changed.connect(self.sync_palette_ui)
+        self.canvas.on_tool_modes_changed = self.sync_tool_modes_ui
         self.canvas.note_triggered.connect(self.preview_single_note)
         self.canvas.score_modified.connect(self.mark_dirty)
         self.scroll = QScrollArea()
@@ -480,6 +493,7 @@ class MainWindow(QMainWindow):
         return timelines, max_ticks
 
     def toggle_playback(self):
+        self.clear_erasers()
         if self.is_playing:
             self.stop_playback()
         else:
@@ -746,11 +760,27 @@ class MainWindow(QMainWindow):
             self.add_recent_file(path)
 
     def select_tool(self, idx, is_rest):
+        self.canvas.set_eraser_mode(False)
+        self.canvas.set_erase_block_mode(False)
         self.canvas.set_tool_mode(idx, is_rest)
         self.sync_palette_ui(idx, self.canvas.current_dotted, is_rest)
         self.canvas.setFocus()
 
     def sync_palette_ui(self, dur_idx, is_dotted, is_rest=False):
+        if hasattr(self, "btn_eraser"):
+            er_on = bool(getattr(self.canvas, "eraser_mode", False))
+            self.btn_eraser.blockSignals(True)
+            self.btn_eraser.setChecked(er_on)
+            self.btn_eraser.setStyleSheet(
+                "background-color: #D32F2F; color: #FFFFFF; border-radius: 4px; border: 1px solid #FFCDD2;"
+                if er_on else "border-radius: 4px;"
+            )
+            self.btn_eraser.blockSignals(False)
+        if hasattr(self, "act_erase_blk"):
+            blk_on = bool(getattr(self.canvas, "erase_block_mode", False))
+            self.act_erase_blk.blockSignals(True)
+            self.act_erase_blk.setChecked(blk_on)
+            self.act_erase_blk.blockSignals(False)
         if self.canvas.cursor_col in self.canvas.event_rects:
             x_l, _, y_off = self.canvas.event_rects[self.canvas.cursor_col]
             self.scroll.ensureVisible(int(x_l), int(y_off + 120), 50, 140)
@@ -899,11 +929,13 @@ class MainWindow(QMainWindow):
         self.canvas.setFocus()
 
     def on_triplet_clicked(self):
+        self.clear_erasers()
         is_tr = self.canvas.toggle_triplet()
         self.btn_triplet.setStyleSheet("background-color: #BBDEFB; font-weight: bold;" if is_tr else "")
         self.canvas.setFocus()
 
     def on_dot_clicked(self):
+        self.clear_erasers()
         is_dotted = self.canvas.toggle_dotted()
         self.sync_palette_ui(self.canvas.current_duration_idx, is_dotted, self.canvas.rest_mode)
         self.canvas.setFocus()
@@ -1207,6 +1239,63 @@ def _new_project_fn(self):
 
 MainWindow.new_project = _new_project_fn
 
+
+def _sync_modes(self):
+    if hasattr(self, "btn_eraser"):
+        er_on = bool(getattr(self.canvas, "eraser_mode", False))
+        self.btn_eraser.blockSignals(True)
+        self.btn_eraser.setChecked(er_on)
+        self.btn_eraser.setStyleSheet(
+            "background-color: #D32F2F; color: #FFFFFF; border-radius: 4px; border: 1px solid #FFCDD2;"
+            if er_on else "border-radius: 4px;"
+        )
+        self.btn_eraser.blockSignals(False)
+    if hasattr(self, "act_erase_blk"):
+        blk_on = bool(getattr(self.canvas, "erase_block_mode", False))
+        self.act_erase_blk.blockSignals(True)
+        self.act_erase_blk.setChecked(blk_on)
+        self.act_erase_blk.blockSignals(False)
+        tb_w = self.tb_edit.widgetForAction(self.act_erase_blk)
+        if tb_w:
+            tb_w.setDown(False)
+            tb_w.setStyleSheet("background-color: #C62828; color: #FFFFFF; border-radius: 4px;" if blk_on else "")
+    if hasattr(self, "act_sel"):
+        sel_on = bool(getattr(self.canvas, "select_mode", False))
+        self.act_sel.blockSignals(True)
+        self.act_sel.setChecked(sel_on)
+        self.act_sel.blockSignals(False)
+        tb_s = self.tb_edit.widgetForAction(self.act_sel)
+        if tb_s:
+            tb_s.setDown(False)
+            tb_s.setStyleSheet("background-color: #1565C0; color: #FFFFFF; border-radius: 4px;" if sel_on else "")
+MainWindow.sync_tool_modes_ui = _sync_modes
+
+
+def _clear_erasers(self):
+    if getattr(self.canvas, "eraser_mode", False):
+        self.canvas.set_eraser_mode(False)
+    if getattr(self.canvas, "erase_block_mode", False):
+        self.canvas.set_erase_block_mode(False)
+
+MainWindow.clear_erasers = _clear_erasers
+
+
+from PySide6.QtCore import QEvent
+
+def _global_eraser_guard(self, obj, event):
+    if event.type() == QEvent.MouseButtonPress and isinstance(obj, QWidget):
+        if getattr(self.canvas, "eraser_mode", False) or getattr(self.canvas, "erase_block_mode", False):
+            in_canvas = (obj is self.canvas) or (hasattr(self, "scroll") and self.scroll.isAncestorOf(obj))
+            if not in_canvas:
+                is_eraser_btn = (obj is getattr(self, "btn_eraser", None))
+                tb_blk_w = self.tb_edit.widgetForAction(self.act_erase_blk) if hasattr(self, "act_erase_blk") else None
+                is_blk_btn = (obj is tb_blk_w) or (tb_blk_w is not None and tb_blk_w.isAncestorOf(obj))
+                if not is_eraser_btn and not is_blk_btn:
+                    self.clear_erasers()
+    return False
+
+MainWindow.eventFilter = _global_eraser_guard
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeMenuBar, True)
@@ -1227,6 +1316,7 @@ if __name__ == "__main__":
 
     app.setStyleSheet(app.styleSheet() + "\nQToolTip { background-color: #263238; color: #FFFFFF; border: 1px solid #546E7A; padding: 4px 8px; border-radius: 4px; }")
     window = MainWindow()
+    app.installEventFilter(window)
 
     def _finish_splash():
         splash.close()
