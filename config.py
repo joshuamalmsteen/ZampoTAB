@@ -51,6 +51,7 @@ DURATIONS = [
     ("Negra", 1.0, "♩", "𝄽"),
     ("Corchea", 0.5, "♪", "𝄾"),
     ("Semicorchea", 0.25, "𝅘𝅥𝅯", "𝄿"),
+    ("Fusa", 0.125, "𝅘𝅥𝅰", "𝅀"),
 ]
 
 SIKU_REGISTERS = {

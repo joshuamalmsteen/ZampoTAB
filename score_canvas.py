@@ -1,3 +1,28 @@
+
+def split_selected_event(self):
+    col = self.cursor_col
+    events = self.track.events
+    if not (0 <= col < len(events)):
+        return
+    ev = events[col]
+    if ev.row is None and not ev.is_rest:
+        return
+    if ev.duration <= 0.125:
+        return
+    import copy
+    half_dur = ev.duration / 2.0
+    ev.duration = half_dur
+    ev2 = copy.deepcopy(ev)
+    ev2.duration = half_dur
+    ev2.tied = False
+    ev2.glissando = False
+    events.insert(col + 1, ev2)
+    self.cursor_col = col + 1
+    self.sync_cursor_state()
+    self.score_modified.emit()
+    self.update()
+
+
 import copy
 from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal
@@ -78,7 +103,11 @@ class ScoreCanvas(QWidget):
             return "𝄾."
         if rem_beats >= 0.49:
             return "𝄾"
-        return "𝄿"
+        if rem_beats >= 0.24:
+            return "𝄿"
+        if rem_beats >= 0.18:
+            return "𝅀."
+        return "𝅀"
 
     def pack_systems(self, measures, usable_w):
         systems = []
@@ -214,6 +243,8 @@ class ScoreCanvas(QWidget):
             painter.drawLine(int(sx), int(stem_end_y), int(sx + 8), int(stem_end_y + dy_f))
             if dur <= 0.25:
                 painter.drawLine(int(sx), int(stem_end_y + dy_f * 0.8), int(sx + 8), int(stem_end_y + dy_f * 1.8))
+            if dur <= 0.125:
+                painter.drawLine(int(sx), int(stem_end_y + dy_f * 1.6), int(sx + 8), int(stem_end_y + dy_f * 2.6))
             return
 
         avg_ny = sum(g[1] for g in group) / len(group)
@@ -253,6 +284,21 @@ class ScoreCanvas(QWidget):
                     t_hook = (hook_x - first_sx) / total_dx
                     by_hook = y1 + t_hook * (y2 - y1) + offset_2
                     painter.drawLine(int(sx), int(by_curr), int(hook_x), int(by_hook))
+            if dur <= 0.125:
+                offset_3 = 13.0 if stem_up else -13.0
+                t_curr = (sx - first_sx) / total_dx
+                by_curr3 = y1 + t_curr * (y2 - y1) + offset_3
+                if idx_s + 1 < n_stems and stems[idx_s + 1][2] <= 0.125:
+                    nx_sx = stems[idx_s + 1][0]
+                    t_next = (nx_sx - first_sx) / total_dx
+                    by_next3 = y1 + t_next * (y2 - y1) + offset_3
+                    painter.drawLine(int(sx), int(by_curr3), int(nx_sx), int(by_next3))
+                elif idx_s == 0 or stems[idx_s - 1][2] > 0.125:
+                    dir_hook = 1 if idx_s == 0 else -1
+                    hook_x = sx + dir_hook * 12
+                    t_hook = (hook_x - first_sx) / total_dx
+                    by_hook3 = y1 + t_hook * (y2 - y1) + offset_3
+                    painter.drawLine(int(sx), int(by_curr3), int(hook_x), int(by_hook3))
 
     def draw_score(self, painter, width, print_mode=False, include_staff=True):
         usable_w = max(200, width - self.left_margin - 20)
@@ -1240,32 +1286,45 @@ def _overlay_with_ties(self, painter):
     _prev_overlay_fn(self, painter)
     events = self.track.events
     rects = getattr(self, "event_rects", {})
+    tuning = self.get_tuning()
     painter.setBrush(Qt.NoBrush)
-    painter.setPen(QPen(QColor("#111111"), 2.0))
+    painter.setPen(QPen(QColor("#111111"), 1.8))
     for idx_e, ev in enumerate(events):
         if getattr(ev, "tied", False) and idx_e in rects and (idx_e + 1) in rects:
+            row_map = tuning.get(ev.row, {}) if ev.row else {}
+            if ev.tube not in row_map:
+                continue
+            _, _, raw_step = row_map[ev.tube]
+            step = self.get_visual_step(raw_step)
             x1_l, x1_r, yoff1 = rects[idx_e]
             x2_l, x2_r, yoff2 = rects[idx_e + 1]
+            xc1 = (x1_l + x1_r) / 2.0
+            xc2 = (x2_l + x2_r) / 2.0
+            # Plica abajo cuando step >= 6 -> ligadura arriba (-1); plica arriba -> ligadura abajo (+1)
+            dy = -1.0 if step >= 6 else 1.0
             if yoff1 == yoff2:
-                xc1 = (x1_l + x1_r) / 2.0
-                xc2 = (x2_l + x2_r) / 2.0
+                ny = self.step_to_y(step, yoff1)
                 ctrl_x = (xc1 + xc2) / 2.0
-                # Arco en el pentagrama
-                ny = yoff1 + self.staff_top + 2 * self.line_spacing
-                if idx_e in getattr(self, "note_coords", {}):
-                    ny = self.note_coords[idx_e][1]
-                is_high = ny <= (yoff1 + self.staff_top + 2 * self.line_spacing)
-                dy = -1.0 if is_high else 1.0
-                path_s = QPainterPath(QPointF(xc1 + 4, ny + dy * 6))
-                path_s.quadTo(QPointF(ctrl_x, ny + dy * 20), QPointF(xc2 - 4, ny + dy * 6))
+                span = max(12.0, min(20.0, (xc2 - xc1) * 0.28))
+                path_s = QPainterPath(QPointF(xc1 + 4, ny + dy * 5.5))
+                path_s.quadTo(QPointF(ctrl_x, ny + dy * (5.5 + span)), QPointF(xc2 - 4, ny + dy * 5.5))
                 painter.drawPath(path_s)
+            else:
+                ny1 = self.step_to_y(step, yoff1)
+                path1 = QPainterPath(QPointF(xc1 + 4, ny1 + dy * 5.5))
+                path1.quadTo(QPointF(xc1 + 16, ny1 + dy * 15), QPointF(xc1 + 26, ny1 + dy * 8))
+                painter.drawPath(path1)
+                ny2 = self.step_to_y(step, yoff2)
+                path2 = QPainterPath(QPointF(xc2 - 26, ny2 + dy * 8))
+                path2.quadTo(QPointF(xc2 - 16, ny2 + dy * 15), QPointF(xc2 - 4, ny2 + dy * 5.5))
+                painter.drawPath(path2)
 
 
 ScoreCanvas.render_overlays = _overlay_with_ties
 
 def _fill_remaining_rests(events, insert_pos, rem_beats):
     # Descompone el tiempo sobrante en silencios estandar (ej. 1.5 -> negra + corchea)
-    std_durs = [4.0, 2.0, 1.0, 0.5, 0.25]
+    std_durs = [4.0, 2.0, 1.0, 0.5, 0.25, 0.125]
     pos = insert_pos
     rem = round(rem_beats, 4)
     for d in std_durs:
@@ -1559,12 +1618,25 @@ _prev_overlay_before_trip = ScoreCanvas.render_overlays
 def _overlay_with_triplets(self, painter):
     _prev_overlay_before_trip(self, painter)
     events = self.track.events
-    coords = getattr(self, "note_coords", {})
+    rects = getattr(self, "event_rects", {})
+    tuning = self.get_tuning()
+    coords = {}
+    for idx_e, ev in enumerate(events):
+        if idx_e in rects and (ev.row is not None or ev.is_rest):
+            xl, xr, yoff = rects[idx_e]
+            xc = (xl + xr) / 2.0
+            if ev.row and ev.tube in tuning.get(ev.row, {}):
+                _, _, raw_step = tuning[ev.row][ev.tube]
+                step = self.get_visual_step(raw_step)
+            else:
+                step = 6
+            ny = self.step_to_y(step, yoff)
+            coords[idx_e] = (xc, ny, step, yoff)
+
     i = 0
     while i < len(events):
         ev = events[i]
         if getattr(ev, "triplet", False) and i in coords:
-            # Agrupar hasta 3 notas consecutivas de tresillo en el mismo renglon
             grp = [i]
             _, _, _, yoff0 = coords[i]
             while len(grp) < 3 and (grp[-1] + 1) < len(events):
@@ -1573,18 +1645,43 @@ def _overlay_with_triplets(self, painter):
                     grp.append(nxt_i)
                 else:
                     break
-            x1, ny1, _, yoff = coords[grp[0]]
-            x2, ny2, _, _ = coords[grp[-1]]
-            mid_x = (x1 + x2) / 2.0
-            top_y = min(coords[k][1] for k in grp) - 26
-            painter.setPen(QPen(QColor("#111111"), 1.3))
-            painter.setFont(QFont("Sans", 9, QFont.Bold, True))
-            if len(grp) > 1:
-                painter.drawLine(int(x1 - 4), int(top_y + 6), int(mid_x - 8), int(top_y + 6))
-                painter.drawLine(int(mid_x + 8), int(top_y + 6), int(x2 + 4), int(top_y + 6))
-                painter.drawLine(int(x1 - 4), int(top_y + 6), int(x1 - 4), int(top_y + 11))
-                painter.drawLine(int(x2 + 4), int(top_y + 6), int(x2 + 4), int(top_y + 11))
-            painter.drawText(QRectF(mid_x - 10, top_y - 2, 20, 16), Qt.AlignCenter, "3")
+            avg_step = sum(coords[k][2] for k in grp) / len(grp)
+            stem_up = avg_step < 6
+            all_beamed = (len(grp) >= 2) and all(events[k].duration <= 0.5 and not events[k].is_rest for k in grp)
+            painter.setPen(QPen(QColor("#111111"), 1.2))
+            painter.setFont(QFont("Serif", 8, QFont.Bold, True))
+            if len(grp) == 1:
+                xc, ny, step, _ = coords[grp[0]]
+                ty = (ny - 18) if step >= 6 else (ny + 5)
+                painter.drawText(QRectF(xc - 8, ty, 16, 12), Qt.AlignCenter, "3")
+            else:
+                x1, _, _, _ = coords[grp[0]]
+                x2, _, _, _ = coords[grp[-1]]
+                ny_first = coords[grp[0]][1]
+                ny_last = coords[grp[-1]][1]
+                dy_slope = max(-14.0, min(14.0, (ny_last - ny_first) * 0.4))
+                if stem_up:
+                    sx1, sx2 = x1 + 5.0, x2 + 5.0
+                    mid_x = (sx1 + sx2) / 2.0
+                    beam_mid_y = ((ny_first - 28.0) + (ny_last - 28.0 + dy_slope)) / 2.0
+                    by = min(beam_mid_y, min(coords[k][1] for k in grp) - 28.0) - 18.0
+                    painter.drawText(QRectF(mid_x - 8, by, 16, 12), Qt.AlignCenter, "3")
+                    if not all_beamed:
+                        painter.drawLine(int(sx1 - 3), int(by + 6), int(mid_x - 6), int(by + 6))
+                        painter.drawLine(int(mid_x + 6), int(by + 6), int(sx2 + 3), int(by + 6))
+                        painter.drawLine(int(sx1 - 3), int(by + 6), int(sx1 - 3), int(by + 10))
+                        painter.drawLine(int(sx2 + 3), int(by + 6), int(sx2 + 3), int(by + 10))
+                else:
+                    sx1, sx2 = x1 - 5.0, x2 - 5.0
+                    mid_x = (sx1 + sx2) / 2.0
+                    beam_mid_y = ((ny_first + 28.0) + (ny_last + 28.0 + dy_slope)) / 2.0
+                    by = max(beam_mid_y, max(coords[k][1] for k in grp) + 28.0) + 6.0
+                    painter.drawText(QRectF(mid_x - 8, by, 16, 12), Qt.AlignCenter, "3")
+                    if not all_beamed:
+                        painter.drawLine(int(sx1 - 3), int(by + 6), int(mid_x - 6), int(by + 6))
+                        painter.drawLine(int(mid_x + 6), int(by + 6), int(sx2 + 3), int(by + 6))
+                        painter.drawLine(int(sx1 - 3), int(by + 6), int(sx1 - 3), int(by + 2))
+                        painter.drawLine(int(sx2 + 3), int(by + 6), int(sx2 + 3), int(by + 2))
             i = grp[-1] + 1
         else:
             i += 1
@@ -1688,6 +1785,9 @@ def _master_key_press(self, event):
         self.toggle_glissando()
     elif key == Qt.Key_L:
         self.toggle_tie()
+    elif key == Qt.Key_D:
+        self.split_selected_event()
+        return
     elif key in (Qt.Key_R, Qt.Key_Comma):
         target = self.cursor_col
         while target > 0 and (events[target].row is None or events[target].is_rest):
@@ -1846,3 +1946,5 @@ def _overlay_with_accidentals(self, painter):
                     painter.drawText(int(xc - 18), int(ny + 5), acc)
 
 ScoreCanvas.render_overlays = _overlay_with_accidentals
+
+ScoreCanvas.split_selected_event = split_selected_event

@@ -309,6 +309,14 @@ class MainWindow(QMainWindow):
         dot_trip_row.addWidget(self.btn_triplet)
         left_panel.addLayout(dot_trip_row)
 
+        self.btn_split = QPushButton("½ Dividir")
+        self.btn_split.setToolTip("Divide la nota o silencio seleccionado en dos mitades iguales (tecla D)")
+        self.btn_split.setFixedSize(71, 30)
+        self.btn_split.setFont(QFont("Sans", 9, QFont.Bold))
+        self.btn_split.setStyleSheet("border-radius: 4px;")
+        self.btn_split.clicked.connect(lambda: (self.canvas.split_selected_event(), self.canvas.setFocus()))
+        left_panel.addWidget(self.btn_split)
+
         pm_row = QHBoxLayout()
         pm_row.setSpacing(3)
         btn_plus = QPushButton("+")
@@ -1181,6 +1189,7 @@ if __name__ == "__main__":
     splash.show()
     app.processEvents()
 
+    app.setStyleSheet(app.styleSheet() + "\nQToolTip { background-color: #263238; color: #FFFFFF; border: 1px solid #546E7A; padding: 4px 8px; border-radius: 4px; }")
     window = MainWindow()
 
     def _finish_splash():
