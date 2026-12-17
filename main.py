@@ -60,6 +60,9 @@ class MainWindow(QMainWindow):
 
         menubar = self.menuBar()
         file_menu = menubar.addMenu("Archivo")
+        act_new = QAction("Nuevo proyecto", self)
+        act_new.setShortcut("Ctrl+N")
+        act_new.triggered.connect(self.new_project)
         act_open = QAction("Abrir proyecto (.ztab)...", self)
         act_open.setShortcut("Ctrl+O")
         act_open.triggered.connect(self.load_project)
@@ -74,6 +77,7 @@ class MainWindow(QMainWindow):
         act_pdf.triggered.connect(lambda: export_to_pdf(self, self.canvas))
         act_print = QAction("Imprimir...", self)
         act_print.triggered.connect(lambda: print_score(self, self.canvas))
+        file_menu.addAction(act_new)
         file_menu.addAction(act_open)
         file_menu.addMenu(self.recent_menu)
         file_menu.addSeparator()
@@ -142,6 +146,18 @@ class MainWindow(QMainWindow):
         # --- FILA 1: Reproductor, Visor Digital, Metronomo, Tempo y Edicion ---
         self.tb_play = QToolBar("Reproductor", self)
         self.tb_play.setMovable(True)
+
+        act_tb_new = QAction("📄", self)
+        act_tb_new.setToolTip("Nuevo proyecto (Ctrl+N)")
+        act_tb_new.triggered.connect(self.new_project)
+        act_tb_open = QAction("📂", self)
+        act_tb_open.setToolTip("Abrir proyecto (.ztab) (Ctrl+O)")
+        act_tb_open.triggered.connect(self.load_project)
+        act_tb_save = QAction("💾", self)
+        act_tb_save.setToolTip("Guardar proyecto (Ctrl+S)")
+        act_tb_save.triggered.connect(self.save_project)
+        self.tb_play.addActions([act_tb_new, act_tb_open, act_tb_save])
+        self.tb_play.addSeparator()
 
         act_start = QAction("⏮", self)
         act_start.setToolTip("Ir al inicio")
@@ -1170,6 +1186,26 @@ def _rename_track_fn(self, idx):
                 self.tropa_view.rebuild(self.tracks)
 
 MainWindow.rename_track = _rename_track_fn
+
+
+def _new_project_fn(self):
+    if hasattr(self, "maybe_save") and not self.maybe_save():
+        return
+    self.stop_playback()
+    first_color = next(iter(TRACK_COLORS))
+    self.tracks = [Track("Malta", first_color)]
+    self.deleted_tracks_stack = []
+    self.active_track_idx = 0
+    self.current_file_path = None
+    self.is_dirty = False
+    self.canvas.set_track(self.tracks[0])
+    self.sync_controls_to_track()
+    self.refresh_tracks_ui()
+    if hasattr(self, "view_stack") and self.view_stack.currentIndex() == 1:
+        self.tropa_view.rebuild(self.tracks)
+    self.update_window_title()
+
+MainWindow.new_project = _new_project_fn
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

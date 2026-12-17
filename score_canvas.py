@@ -38,6 +38,8 @@ class ScoreCanvas(QWidget):
         super().__init__(parent)
         self.setMinimumSize(600, 420)
         self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)
+        self.dragging_col = None
 
         self.track = track if track else Track("Pista 1")
         self.normalize_magnetic()
@@ -117,9 +119,13 @@ class ScoreCanvas(QWidget):
             has_real_notes = any(ev.row is not None or ev.is_rest for _, ev, _ in m_events)
             target_b, _ = _get_measure_beats(self, m_idx + 1)
             has_ghost = has_real_notes and (total_beats < target_b - 0.001)
+            has_trailing = any(ev.row is None and not ev.is_rest for _, ev, _ in m_events)
             raw_slots = len(m_events) + (1 if has_ghost else 0)
-            slots = max(2.2, float(raw_slots))
-            m_w = slots * self.min_col_width
+            if has_trailing:
+                written = max(0, len(m_events) - 1)
+                m_w = 118.0 if written == 0 else (written * 34.0 + 64.0)
+            else:
+                m_w = 118.0 if raw_slots <= 1 else (118.0 + (raw_slots - 1) * 32.0)
             if curr_sys and (curr_w + m_w > usable_w):
                 systems.append(curr_sys)
                 curr_sys = []
@@ -371,7 +377,7 @@ class ScoreCanvas(QWidget):
                     painter.drawText(ts_x, y_off + self.staff_top + 22, "4")
                     painter.drawText(ts_x, y_off + self.staff_top + 44, "4")
             total_base_w = sum(m[3] for m in sys_measures)
-            scale_x = min(1.35, usable_w / total_base_w) if (sys_idx < len(systems) - 1) else 1.0
+            scale_x = (usable_w / total_base_w) if (sys_idx < len(systems) - 1) else 1.0
             curr_x = float(self.left_margin)
 
             for m_pos, (bar_num, m_events, total_beats, base_w, has_ghost) in enumerate(sys_measures):
@@ -402,16 +408,37 @@ class ScoreCanvas(QWidget):
                 slots = max(2.2, float(raw_d_slots))
                 slot_w = actual_m_w / slots
                 ev_positions = []
-                for idx_in_m, (ev_idx, ev, _) in enumerate(m_events):
-                    ex_left = curr_x + idx_in_m * slot_w
-                    ev_positions.append((ev_idx, ev, ex_left, slot_w, ex_left + slot_w / 2.0))
-                    if not print_mode:
-                        if ev.row is not None or ev.is_rest:
-                            xc = ex_left + slot_w / 2.0
-                            self.event_rects[ev_idx] = (xc - 22.0, xc + 22.0, y_off)
+                if has_trailing_cursor and len(m_events) >= 1 and scale_x == 1.0:
+                    fixed_note_w = 34.0
+                    written_count = len(m_events) - 1
+                    used_left = written_count * fixed_note_w
+                    rem_right_w = max(56.0, actual_m_w - used_left)
+                    for idx_in_m, (ev_idx, ev, _) in enumerate(m_events):
+                        if idx_in_m < written_count:
+                            ex_left = curr_x + idx_in_m * fixed_note_w
+                            w_cell = fixed_note_w
                         else:
-                            self.event_rects[ev_idx] = (ex_left, ex_left + slot_w, y_off)
-                            self.append_box = (ex_left, row_end_x, y_off)
+                            ex_left = curr_x + used_left
+                            w_cell = rem_right_w
+                        ev_positions.append((ev_idx, ev, ex_left, w_cell, ex_left + w_cell / 2.0))
+                        if not print_mode:
+                            if ev.row is not None or ev.is_rest:
+                                xc = ex_left + w_cell / 2.0
+                                self.event_rects[ev_idx] = (xc - 18.0, xc + 18.0, y_off)
+                            else:
+                                self.event_rects[ev_idx] = (ex_left, ex_left + w_cell, y_off)
+                                self.append_box = (ex_left, row_end_x, y_off)
+                else:
+                    for idx_in_m, (ev_idx, ev, _) in enumerate(m_events):
+                        ex_left = curr_x + idx_in_m * slot_w
+                        ev_positions.append((ev_idx, ev, ex_left, slot_w, ex_left + slot_w / 2.0))
+                        if not print_mode:
+                            if ev.row is not None or ev.is_rest:
+                                xc = ex_left + slot_w / 2.0
+                                self.event_rects[ev_idx] = (xc - 22.0, xc + 22.0, y_off)
+                            else:
+                                self.event_rects[ev_idx] = (ex_left, ex_left + slot_w, y_off)
+                                self.append_box = (ex_left, row_end_x, y_off)
 
                 # Silencio fantasma puramente visual indicando el tiempo que falta para completar 4/4
                 if has_ghost and not print_mode:
@@ -1948,3 +1975,92 @@ def _overlay_with_accidentals(self, painter):
 ScoreCanvas.render_overlays = _overlay_with_accidentals
 
 ScoreCanvas.split_selected_event = split_selected_event
+
+
+def _nearest_tube_for_y(canvas, local_y):
+    tuning = canvas.get_tuning()
+    best = None
+    best_dist = 9999.0
+    for r_name in ("arka", "ira"):
+        for t_num, info in tuning.get(r_name, {}).items():
+            n_name, midi_val, raw_step = info
+            v_step = canvas.get_visual_step(raw_step)
+            ny = canvas.step_to_y(v_step, 0)
+            dist = abs(local_y - ny)
+            if dist < best_dist:
+                best_dist = dist
+                best = (r_name, t_num, n_name, v_step, ny)
+    return best if best_dist <= 16.0 else None
+
+_prev_mouse_move_hg = ScoreCanvas.mouseMoveEvent
+def _mouse_move_with_hover_guide(self, event):
+    x = event.position().x()
+    y = event.position().y()
+    sys_h = self.get_system_height(True)
+    sys_idx = int(y // sys_h)
+    y_off = sys_idx * sys_h
+    local_y = y - y_off
+
+    if getattr(self, "select_mode", False) or getattr(self, "rest_mode", False):
+        self._hover_guide = None
+        self.update()
+        _prev_mouse_move_hg(self, event)
+        return
+
+    over_existing = False
+    for idx_e, (xl, xr, ey_off) in getattr(self, "event_rects", {}).items():
+        if ey_off == y_off and (xl - 2) <= x <= (xr + 2):
+            ev_obj = self.track.events[idx_e]
+            if ev_obj.row is not None or ev_obj.is_rest:
+                over_existing = True
+                break
+
+    staff_min_y = self.staff_top - 36
+    staff_max_y = self.staff_top + 4 * self.line_spacing + 36
+    if not over_existing and x >= self.left_margin and staff_min_y <= local_y <= staff_max_y:
+        hit = _nearest_tube_for_y(self, local_y)
+        if hit:
+            r_name, t_num, n_name, v_step, rel_ny = hit
+            self._hover_guide = (x, y_off + rel_ny, y_off, v_step, r_name, t_num, n_name)
+        else:
+            self._hover_guide = None
+    else:
+        self._hover_guide = None
+    self.update()
+    _prev_mouse_move_hg(self, event)
+
+ScoreCanvas.mouseMoveEvent = _mouse_move_with_hover_guide
+
+_prev_overlay_hg = ScoreCanvas.render_overlays
+def _overlay_with_hover_guide(self, painter):
+    _prev_overlay_hg(self, painter)
+    if getattr(self, "select_mode", False) or getattr(self, "rest_mode", False):
+        return
+    hg = getattr(self, "_hover_guide", None)
+    if not hg:
+        return
+    hx, hy, y_off, step, r_name, t_num, n_name = hg
+    painter.save()
+    painter.setPen(QPen(QColor(25, 118, 210, 190), 1.5))
+    if step <= 0:
+        for s_line in range(0, step - 1, -2):
+            ly = int(self.step_to_y(s_line, y_off))
+            painter.drawLine(int(hx - 11), ly, int(hx + 11), ly)
+    elif step >= 12:
+        for s_line in range(12, step + 1, 2):
+            ly = int(self.step_to_y(s_line, y_off))
+            painter.drawLine(int(hx - 11), ly, int(hx + 11), ly)
+    painter.setPen(QPen(QColor("#1565C0"), 1.6))
+    painter.setBrush(QColor(33, 150, 243, 110))
+    painter.drawEllipse(QPointF(hx, hy), 5.5, 4.2)
+    row_lbl = "Arka" if r_name == "arka" else "Ira"
+    tag = f"{n_name} ({row_lbl} {t_num})"
+    painter.setFont(QFont("Sans", 8, QFont.Bold))
+    tx = int(hx + 10)
+    ty = int(hy - 14)
+    painter.fillRect(QRectF(tx - 2, ty - 2, len(tag) * 6 + 6, 14), QColor(38, 50, 56, 215))
+    painter.setPen(QColor("#FFFFFF"))
+    painter.drawText(QRectF(tx + 1, ty - 2, len(tag) * 6 + 4, 14), Qt.AlignVCenter, tag)
+    painter.restore()
+
+ScoreCanvas.render_overlays = _overlay_with_hover_guide
