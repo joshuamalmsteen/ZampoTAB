@@ -84,6 +84,11 @@ class MainWindow(QMainWindow):
         file_menu.addActions([act_save, act_save_as])
         file_menu.addSeparator()
         file_menu.addActions([act_pdf, act_print])
+        file_menu.addSeparator()
+        act_exit = QAction("Salir", self)
+        act_exit.setShortcut("Ctrl+Q")
+        act_exit.triggered.connect(self.close)
+        file_menu.addAction(act_exit)
         self.refresh_recent_menu()
 
         edit_menu = menubar.addMenu("Edición")
@@ -262,9 +267,9 @@ class MainWindow(QMainWindow):
         self.btn_tropa_view.setChecked(False)
         self.btn_tropa_view.setToolTip("Alternar entre Vista de Edición y Vista de Tropa apilada")
         self.btn_tropa_view.setStyleSheet("""
-            QPushButton { background-color: transparent; border: 1px solid transparent; padding: 3px 8px; border-radius: 4px; }
-            QPushButton:hover { background-color: rgba(255, 255, 255, 28); border: 1px solid rgba(255, 255, 255, 50); }
-            QPushButton:checked { background-color: #1565C0; color: white; font-weight: bold; border: 1px solid #0D47A1; }
+            QPushButton { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #444950, stop:1 #35393F); color: #ECEFF1; border: 1px solid #545B63; border-bottom: 1px solid #22252A; border-radius: 5px; padding: 0px 12px; }
+            QPushButton:hover { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #50565E, stop:1 #3E434A); border-color: #78909C; }
+            QPushButton:checked { background-color: #1565C0; color: white; font-weight: bold; border: 1px solid #64B5F6; border-radius: 5px; padding: 0px 12px; }
         """)
         self.btn_tropa_view.clicked.connect(self.toggle_tropa_view)
         self.tb_music.addWidget(self.btn_tropa_view)
@@ -410,6 +415,19 @@ class MainWindow(QMainWindow):
 
         self.refresh_tracks_ui()
         self.sync_palette_ui(2, False, False)
+        tb_css = """
+            QToolBar { spacing: 4px; padding: 3px 4px; }
+            QToolBar QToolButton { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #444950, stop:1 #35393F); color: #ECEFF1; border: 1px solid #545B63; border-bottom: 1px solid #22252A; border-radius: 5px; padding: 0px 9px; }
+            QToolBar QToolButton:hover { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #50565E, stop:1 #3E434A); border-color: #78909C; }
+            QToolBar QToolButton:pressed { background: #2A2D32; border-top: 1px solid #1A1C1F; border-bottom: 1px solid #4E545C; }
+        """
+        for tb in (self.tb_play, self.tb_tempo, self.tb_edit, self.tb_music):
+            tb.setStyleSheet(tb_css)
+            for act in tb.actions():
+                if not act.isSeparator():
+                    w = tb.widgetForAction(act)
+                    if w is not None:
+                        w.setFixedHeight(30)
 
     def get_track_octave_shift(self, track):
         reg = getattr(track, "register_name", "Siku (Malta)")
@@ -754,6 +772,7 @@ class MainWindow(QMainWindow):
             self.bpm_spin.blockSignals(False)
             self.tracks = loaded
             self.switch_track(0)
+            self.apply_all_tracks_mix()
             self.current_file_path = path
             self.is_dirty = False
             self.setWindowTitle(f"ZampoTab - {os.path.basename(path)}")
@@ -828,26 +847,41 @@ class MainWindow(QMainWindow):
     def toggle_tropa_view(self, checked):
         if checked:
             self.btn_tropa_view.setText("✏️ Regresar al modo de edición")
+            self.btn_tropa_view.setMinimumWidth(self.btn_tropa_view.sizeHint().width() + 32)
+            self.btn_tropa_view.adjustSize()
+            self.btn_tropa_view.updateGeometry()
+            self.tb_music.updateGeometry()
             self.tropa_view.rebuild(self.tracks)
             self.view_stack.setCurrentIndex(1)
         else:
             self.btn_tropa_view.setText("🎼 Modo Tropa")
+            self.btn_tropa_view.setMinimumWidth(0)
+            self.btn_tropa_view.adjustSize()
+            self.btn_tropa_view.updateGeometry()
+            self.tb_music.updateGeometry()
             self.view_stack.setCurrentIndex(0)
             self.refresh_tracks_ui()
 
     def apply_all_tracks_mix(self):
+        any_solo = any(getattr(t, "solo", False) for t in self.tracks)
         for ch, tr in enumerate(self.tracks):
             midi_ch = ch if ch < 9 else ch + 1
-            self.audio.set_channel_mix(midi_ch, getattr(tr, "volume", 100), getattr(tr, "pan", 64))
+            audible = getattr(tr, "solo", False) if any_solo else not getattr(tr, "muted", False)
+            vol = getattr(tr, "volume", 100) if audible else 0
+            self.audio.set_channel_mix(midi_ch, vol, getattr(tr, "pan", 64))
 
     def on_track_mute_solo_changed(self):
         self.apply_all_tracks_mix()
         if self.is_playing:
             self.timelines, self.max_ticks = self.build_timeline()
-            self.audio.stop_all()
-            self.active_notes.clear()
-        if self.view_stack.currentIndex() == 0:
-            self.refresh_tracks_ui()
+        if not self.is_dirty:
+            self.is_dirty = True
+            if not self.windowTitle().endswith("*"):
+                self.setWindowTitle(self.windowTitle() + " *")
+        for i in range(self.tracks_container.count()):
+            w = self.tracks_container.itemAt(i).widget()
+            if w is not None and hasattr(w, "minimap"):
+                w.minimap.update()
 
     def delete_track(self, idx):
         if len(self.tracks) <= 1:
@@ -1220,23 +1254,44 @@ def _rename_track_fn(self, idx):
 MainWindow.rename_track = _rename_track_fn
 
 
+def _maybe_save_fn(self):
+    if not self.is_dirty:
+        return True
+    box = QMessageBox(self)
+    box.setWindowTitle("Cambios sin guardar")
+    box.setText("Tienes cambios sin guardar en tu partitura.\n¿Qué deseas hacer?")
+    b_save = box.addButton("Guardar", QMessageBox.AcceptRole)
+    b_disc = box.addButton("Descartar cambios", QMessageBox.DestructiveRole)
+    b_canc = box.addButton("Cancelar", QMessageBox.RejectRole)
+    box.setDefaultButton(b_save)
+    box.exec()
+    if box.clickedButton() == b_save:
+        self.save_project()
+        return not self.is_dirty
+    return box.clickedButton() == b_disc
+
 def _new_project_fn(self):
-    if hasattr(self, "maybe_save") and not self.maybe_save():
+    if not self.maybe_save():
         return
     self.stop_playback()
-    first_color = next(iter(TRACK_COLORS))
-    self.tracks = [Track("Malta", first_color)]
+    self.clear_erasers()
+    self.tracks = [Track("Malta", next(iter(TRACK_COLORS)))]
     self.deleted_tracks_stack = []
     self.active_track_idx = 0
     self.current_file_path = None
+    self.tropa_start_tick = 0
+    self.bpm_spin.blockSignals(True)
+    self.bpm_spin.setValue(110)
+    self.bpm_spin.blockSignals(False)
+    self.lcd_label.setText(" 001 : 1 ")
+    self.switch_track(0)
     self.is_dirty = False
-    self.canvas.set_track(self.tracks[0])
-    self.sync_controls_to_track()
-    self.refresh_tracks_ui()
+    self.setWindowTitle("ZampoTab - Editor de Tablaturas para Siku")
     if hasattr(self, "view_stack") and self.view_stack.currentIndex() == 1:
         self.tropa_view.rebuild(self.tracks)
-    self.update_window_title()
+    self.canvas.setFocus()
 
+MainWindow.maybe_save = _maybe_save_fn
 MainWindow.new_project = _new_project_fn
 
 

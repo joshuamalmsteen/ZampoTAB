@@ -278,37 +278,72 @@ class TropaViewWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.lanes = []
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(4, 4, 4, 4)
+        root.setSpacing(0)
 
-        # Scroll vertical general (si hay muchas pistas)
-        self.v_scroll = QScrollArea()
-        self.v_scroll.setWidgetResizable(True)
-        self.main_body = QWidget()
-        self.body_hbox = QHBoxLayout(self.main_body)
-        self.body_hbox.setContentsMargins(4, 4, 4, 4)
-        self.body_hbox.setSpacing(0)
-
-        # Columna izquierda fija con las cabeceras de todas las pistas
-        self.headers_col = QVBoxLayout()
+        self.headers_scroll = QScrollArea()
+        self.headers_scroll.setFixedWidth(215)
+        self.headers_scroll.setFrameShape(QFrame.NoFrame)
+        self.headers_scroll.setWidgetResizable(False)
+        self.headers_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.headers_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.headers_container = QWidget()
+        self.headers_col = QVBoxLayout(self.headers_container)
         self.headers_col.setSpacing(6)
         self.headers_col.setContentsMargins(0, 0, 0, 0)
-        self.body_hbox.addLayout(self.headers_col)
+        self.headers_col.setAlignment(Qt.AlignTop)
+        self.headers_scroll.setWidget(self.headers_container)
+        root.addWidget(self.headers_scroll)
 
-        # UNICO Scroll horizontal maestro para todos los carriles musicales apilados
-        self.h_scroll = QScrollArea()
-        self.h_scroll.setWidgetResizable(False)
-        self.h_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.h_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.lanes_scroll = QScrollArea()
+        self.lanes_scroll.setFrameShape(QFrame.NoFrame)
+        self.lanes_scroll.setWidgetResizable(False)
+        self.lanes_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.lanes_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         self.lanes_container = QWidget()
         self.lanes_col = QVBoxLayout(self.lanes_container)
         self.lanes_col.setSpacing(6)
         self.lanes_col.setContentsMargins(0, 0, 0, 0)
-        self.h_scroll.setWidget(self.lanes_container)
-        self.body_hbox.addWidget(self.h_scroll, stretch=1)
+        self.lanes_col.setAlignment(Qt.AlignTop)
+        self.lanes_scroll.setWidget(self.lanes_container)
+        root.addWidget(self.lanes_scroll, stretch=1)
 
-        self.v_scroll.setWidget(self.main_body)
-        layout.addWidget(self.v_scroll)
+        self.lanes_scroll.verticalScrollBar().valueChanged.connect(self.headers_scroll.verticalScrollBar().setValue)
+        self.headers_scroll.verticalScrollBar().valueChanged.connect(self.lanes_scroll.verticalScrollBar().setValue)
+
+    def _make_header(self, idx, tr):
+        hdr = QFrame()
+        hdr.setFrameShape(QFrame.NoFrame)
+        hdr.setFixedSize(215, 200)
+        hdr.setStyleSheet(
+            f"QFrame {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {tr.color}, stop:1 #ECEFF1); border-right: 2px solid #90A4AE; border-bottom: 1px solid #CFD8DC; color: #111111; }}"
+            f"QLabel {{ background: transparent; color: #111111; border: none; }}"
+            f"QPushButton {{ background-color: #FFFFFF; color: #111111; border: 1px solid #666; border-radius: 3px; }}"
+        )
+        hl = QVBoxLayout(hdr)
+        hl.setContentsMargins(8, 8, 8, 8)
+        hl.setSpacing(5)
+        lbl_name = QLabel(f"{idx + 1}. {tr.name}")
+        lbl_name.setFont(QFont("Sans", 11, QFont.Bold))
+        lbl_reg = QLabel(f"{getattr(tr, 'register_name', 'Siku (Malta)')} [{tr.tube_layout}]")
+        lbl_reg.setFont(QFont("Sans", 8, QFont.Bold))
+        hl.addWidget(lbl_name)
+        hl.addWidget(lbl_reg)
+        ms_row = QHBoxLayout()
+        btn_m = QPushButton("M"); btn_m.setCheckable(True); btn_m.setChecked(getattr(tr, "muted", False)); btn_m.setFixedSize(30, 26)
+        btn_m.setStyleSheet("QPushButton:checked { background-color: #EF5350; color: white; font-weight: bold; }")
+        btn_s = QPushButton("S"); btn_s.setCheckable(True); btn_s.setChecked(getattr(tr, "solo", False)); btn_s.setFixedSize(30, 26)
+        btn_s.setStyleSheet("QPushButton:checked { background-color: #FFCA28; color: #111111; font-weight: bold; }")
+        btn_m.clicked.connect(lambda chk, t=tr, bs=btn_s: (setattr(t, "muted", chk), setattr(t, "solo", False if chk else t.solo), bs.setChecked(t.solo), self.mix_changed.emit()))
+        btn_s.clicked.connect(lambda chk, t=tr, bm=btn_m: (setattr(t, "solo", chk), setattr(t, "muted", False if chk else t.muted), bm.setChecked(t.muted), self.mix_changed.emit()))
+        ms_row.addWidget(btn_m); ms_row.addWidget(btn_s); ms_row.addStretch(); hl.addLayout(ms_row)
+        v_row = QHBoxLayout(); v_row.addWidget(QLabel("Vol:")); sv = QSlider(Qt.Horizontal); sv.setRange(0, 127); sv.setValue(getattr(tr, "volume", 100))
+        sv.valueChanged.connect(lambda val, t=tr: (setattr(t, "volume", val), self.mix_changed.emit())); v_row.addWidget(sv); hl.addLayout(v_row)
+        p_row = QHBoxLayout(); p_row.addWidget(QLabel("Pan:")); sp = QSlider(Qt.Horizontal); sp.setRange(0, 127); sp.setValue(getattr(tr, "pan", 64))
+        sp.valueChanged.connect(lambda val, t=tr: (setattr(t, "pan", val), self.mix_changed.emit())); p_row.addWidget(sp); hl.addLayout(p_row)
+        hl.addStretch()
+        return hdr
 
     def rebuild(self, tracks):
         self.lanes = []
@@ -325,74 +360,17 @@ class TropaViewWidget(QWidget):
 
         lane_w = 1000
         for idx, tr in enumerate(tracks):
-            hdr = QFrame()
-            hdr.setFrameShape(QFrame.StyledPanel)
-            hdr.setFixedSize(215, 204)
-            hdr.setStyleSheet(
-                f"QFrame {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {tr.color}, stop:1 #ECEFF1); border-right: 2px solid #90A4AE; color: #111111; }}"
-                f"QLabel {{ background: transparent; color: #111111; border: none; }}"
-                f"QPushButton {{ background-color: #FFFFFF; color: #111111; border: 1px solid #666; border-radius: 3px; }}"
-            )
-            hl = QVBoxLayout(hdr)
-            hl.setContentsMargins(8, 8, 8, 8)
-            hl.setSpacing(5)
-
-            lbl_name = QLabel(f"{idx + 1}. {tr.name}")
-            lbl_name.setFont(QFont("Sans", 11, QFont.Bold))
-            lbl_reg = QLabel(f"{getattr(tr, 'register_name', 'Siku (Malta)')} [{tr.tube_layout}]")
-            lbl_reg.setFont(QFont("Sans", 8, QFont.Bold))
-            hl.addWidget(lbl_name)
-            hl.addWidget(lbl_reg)
-
-            ms_row = QHBoxLayout()
-            btn_m = QPushButton("M")
-            btn_m.setCheckable(True)
-            btn_m.setChecked(getattr(tr, "muted", False))
-            btn_m.setFixedSize(30, 26)
-            btn_m.setStyleSheet("QPushButton:checked { background-color: #EF5350; color: white; font-weight: bold; }")
-
-            btn_s = QPushButton("S")
-            btn_s.setCheckable(True)
-            btn_s.setChecked(getattr(tr, "solo", False))
-            btn_s.setFixedSize(30, 26)
-            btn_s.setStyleSheet("QPushButton:checked { background-color: #FFCA28; color: #111111; font-weight: bold; }")
-
-            btn_m.clicked.connect(lambda chk, t_obj=tr, bs=btn_s: (setattr(t_obj, "muted", chk), setattr(t_obj, "solo", False if chk else t_obj.solo), bs.setChecked(t_obj.solo), self.mix_changed.emit()))
-            btn_s.clicked.connect(lambda chk, t_obj=tr, bm=btn_m: (setattr(t_obj, "solo", chk), setattr(t_obj, "muted", False if chk else t_obj.muted), bm.setChecked(t_obj.muted), self.mix_changed.emit()))
-            ms_row.addWidget(btn_m)
-            ms_row.addWidget(btn_s)
-            ms_row.addStretch()
-            hl.addLayout(ms_row)
-
-            v_row = QHBoxLayout()
-            v_row.addWidget(QLabel("Vol:"))
-            sv = QSlider(Qt.Horizontal)
-            sv.setRange(0, 127)
-            sv.setValue(getattr(tr, "volume", 100))
-            sv.valueChanged.connect(lambda val, t_obj=tr: (setattr(t_obj, "volume", val), self.mix_changed.emit()))
-            v_row.addWidget(sv)
-            hl.addLayout(v_row)
-
-            p_row = QHBoxLayout()
-            p_row.addWidget(QLabel("Pan:"))
-            sp = QSlider(Qt.Horizontal)
-            sp.setRange(0, 127)
-            sp.setValue(getattr(tr, "pan", 64))
-            sp.valueChanged.connect(lambda val, t_obj=tr: (setattr(t_obj, "pan", val), self.mix_changed.emit()))
-            p_row.addWidget(sp)
-            hl.addLayout(p_row)
-            hl.addStretch()
-            self.headers_col.addWidget(hdr)
-
+            self.headers_col.addWidget(self._make_header(idx, tr))
             lane_canvas = TropaLaneCanvas(tr, max_ticks)
             lane_canvas.seek_requested.connect(self._on_lane_seek)
             lane_w = lane_canvas.width()
             self.lanes_col.addWidget(lane_canvas)
             self.lanes.append(lane_canvas)
 
-        self.headers_col.addStretch()
-        self.lanes_col.addStretch()
-        total_h = len(tracks) * 210 + 30
+        total_h = len(tracks) * 200 + max(0, len(tracks) - 1) * 6
+        sb_h = self.lanes_scroll.horizontalScrollBar().sizeHint().height()
+        self.headers_col.setContentsMargins(0, 0, 0, sb_h)
+        self.headers_container.setFixedSize(215, total_h + sb_h)
         self.lanes_container.setFixedSize(lane_w, total_h)
 
     def _on_lane_seek(self, tick):
@@ -405,4 +383,7 @@ class TropaViewWidget(QWidget):
             canvas.set_play_tick(tick)
         if self.lanes:
             px = int(self.lanes[0].left_pad + tick * self.lanes[0].px_per_tick + 12)
-            self.h_scroll.ensureVisible(px, 50, 160, 20)
+            vp_w = self.lanes_scroll.viewport().width()
+            hb = self.lanes_scroll.horizontalScrollBar()
+            if px < hb.value() + 40 or px > hb.value() + vp_w - 160:
+                hb.setValue(max(0, px - 160))

@@ -335,6 +335,7 @@ class ScoreCanvas(QWidget):
                 ira_grad.setColorAt(1.0, QColor("#FFF9C4"))
                 painter.fillRect(QRectF(10, y_off + self.tab_top + self.row_height, row_end_x - 10, self.row_height), ira_grad)
 
+
             painter.setPen(QColor("#111111"))
             painter.setFont(QFont("Sans", 13, QFont.Bold))
             painter.drawText(QRectF(20, y_off + self.tab_top, 70, self.row_height), Qt.AlignVCenter, "Arka")
@@ -386,10 +387,10 @@ class ScoreCanvas(QWidget):
                 if not print_mode:
                     is_active_end = (sys_idx == len(systems) - 1 and m_pos == len(sys_measures) - 1)
                     self.measure_boxes.append((curr_x, curr_x + actual_m_w, y_off, is_active_end))
-                if m_pos > 0:
+                if m_pos > 0 and include_staff:
                     painter.setPen(QPen(QColor("#424242"), 1.5))
-                    top_b = (y_off + self.staff_top) if include_staff else (y_off + self.tab_top)
-                    bot_b = (y_off + self.staff_top + 4 * self.line_spacing) if include_staff else (y_off + self.tab_top + 2 * self.row_height)
+                    top_b = y_off + self.staff_top
+                    bot_b = y_off + self.staff_top + 4 * self.line_spacing
                     painter.drawLine(int(curr_x), top_b, int(curr_x), bot_b)
                     painter.setPen(QColor("#111111") if print_mode else QColor("#D32F2F"))
                     painter.setFont(QFont("Sans", 9, QFont.Bold))
@@ -459,13 +460,20 @@ class ScoreCanvas(QWidget):
                         painter.drawText(QRectF(gx_left, y_off + self.staff_top, slot_w, 4 * self.line_spacing), Qt.AlignCenter, ghost_sym)
 
                 painter.setPen(QPen(QColor("#111111"), 1.6))
-                for k in range(len(ev_positions) - 1):
-                    _, ev1, _, _, xc1 = ev_positions[k]
-                    _, ev2, _, _, xc2 = ev_positions[k + 1]
-                    if ev1.row and ev2.row and not ev1.phrase_break and not getattr(ev1, "tied", False) and ev1.row != ev2.row:
-                        y1 = y_off + self.tab_top + (self.row_height * 0.72 if ev1.row == "arka" else self.row_height * 1.28)
-                        y2 = y_off + self.tab_top + (self.row_height * 0.72 if ev2.row == "arka" else self.row_height * 1.28)
-                        painter.drawLine(QPointF(xc1, y1), QPointF(xc2, y2))
+                last_v_ev, last_v_xc = None, None
+                for ev_i, ev_d, _, _, xc_d in ev_positions:
+                    if ev_d.is_rest or ev_d.row not in ("arka", "ira") or ev_d.tube is None:
+                        last_v_ev, last_v_xc = None, None
+                        continue
+                    is_tc = (ev_i > 0 and getattr(self.track.events[ev_i - 1], "tied", False) and self.track.events[ev_i - 1].row == ev_d.row and self.track.events[ev_i - 1].tube == ev_d.tube)
+                    if is_tc:
+                        continue
+                    if last_v_ev is not None and not last_v_ev.phrase_break and not getattr(last_v_ev, "tied", False) and last_v_ev.row != ev_d.row:
+                        ins = min(7.0, max(2.0, (xc_d - last_v_xc) * 0.22))
+                        y1 = y_off + self.tab_top + (self.row_height * 0.63 if last_v_ev.row == "arka" else self.row_height * 1.37)
+                        y2 = y_off + self.tab_top + (self.row_height * 0.63 if ev_d.row == "arka" else self.row_height * 1.37)
+                        painter.drawLine(QPointF(last_v_xc + ins, y1), QPointF(xc_d - ins, y2))
+                    last_v_ev, last_v_xc = ev_d, xc_d
 
                 beam_group = []
                 for ev_idx, ev, ex_left, sw, x_center in ev_positions:
@@ -518,7 +526,7 @@ class ScoreCanvas(QWidget):
                         y_tab = y_off + (self.tab_top if ev.row == "arka" else self.tab_top + self.row_height)
                         painter.setPen(QColor("#111111"))
                         painter.setFont(QFont("Sans", 13, QFont.Bold))
-                        dot_str = "." if ev.dotted else ""
+                        dot_str = "" if print_mode else ("." if ev.dotted else "")
                         gliss_pfx = "↗" if getattr(ev, "glissando", False) else ""
                         label = f"{gliss_pfx}{ev.tube}{dot_str}..." if ev.duration >= 2.0 else f"{gliss_pfx}{ev.tube}{dot_str}"
                         prev_tied = (ev_idx > 0 and getattr(self.track.events[ev_idx - 1], "tied", False) and self.track.events[ev_idx - 1].row == ev.row and self.track.events[ev_idx - 1].tube == ev.tube)
@@ -526,8 +534,8 @@ class ScoreCanvas(QWidget):
                             if getattr(ev, "tied", False) and not label.endswith("..."):
                                 label = label + "..."
                             painter.drawText(QRectF(ex_left, y_tab, sw, self.row_height), Qt.AlignCenter, label)
-                        if ev.phrase_break:
-                            painter.setPen(QColor("#111111") if print_mode else QColor("#D32F2F"))
+                        if ev.phrase_break and not print_mode:
+                            painter.setPen(QColor("#D32F2F"))
                             painter.setFont(QFont("Sans", 14, QFont.Bold))
                             painter.drawText(int(x_center + 8), y_off + self.tab_top + 16, "’")
                         if include_staff:
@@ -582,10 +590,11 @@ class ScoreCanvas(QWidget):
                     self.draw_beam_group(painter, beam_group, y_off)
                 curr_x += actual_m_w
 
-            painter.setPen(QPen(QColor("#424242"), 1.5))
-            top_e = (y_off + self.staff_top) if include_staff else (y_off + self.tab_top)
-            bot_e = (y_off + self.staff_top + 4 * self.line_spacing) if include_staff else (y_off + self.tab_top + 2 * self.row_height)
-            painter.drawLine(int(curr_x), top_e, int(curr_x), bot_e)
+            if include_staff:
+                painter.setPen(QPen(QColor("#424242"), 1.5))
+                top_e = y_off + self.staff_top
+                bot_e = y_off + self.staff_top + 4 * self.line_spacing
+                painter.drawLine(int(curr_x), top_e, int(curr_x), bot_e)
         if not print_mode and hasattr(self, "render_overlays"):
             self.render_overlays(painter)
 
@@ -1620,7 +1629,7 @@ def _draw_score_with_compact_tab(self, painter, width, print_mode=False, include
         return
     _orig_draw_score_tab(self, painter, width, print_mode, include_staff)
 
-ScoreCanvas.draw_score = _draw_score_with_compact_tab
+ScoreCanvas.draw_score = _orig_draw_score_tab
 
 # Soporte de Tresillos (Triplets) en ScoreCanvas
 ScoreCanvas.current_triplet = False

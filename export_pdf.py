@@ -156,7 +156,7 @@ def _render_tropa_orchestra_pdf(canvas, tracks, file_path, include_staff=True, i
             max_measures = max(max_measures, len(canvas.build_measures()))
 
         bars_per_sys = (4 if is_landscape else 3) if include_staff else (6 if is_landscape else 4)
-        lane_h = (canvas.get_system_height(True) + 22) if include_staff else 112.0
+        lane_h = (canvas.get_system_height(True) + 22) if include_staff else 130.0
         group_h = len(tracks) * lane_h + 18.0
 
         uniform_bar_w = 240.0 if include_staff else 140.0
