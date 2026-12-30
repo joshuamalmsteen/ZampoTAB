@@ -39,9 +39,11 @@ jobs:
 
   build-macos:
     strategy:
+      max-parallel: 1
+      fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-26
             arch_name: AppleSilicon
           - os: macos-15-intel
             arch_name: Intel
